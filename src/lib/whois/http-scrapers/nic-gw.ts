@@ -2,16 +2,24 @@
  * HTTP WHOIS scraper for .gw ccTLD (Guinea-Bissau)
  * Registry: ARN – Autoridade Reguladora Nacional — https://registar.nic.gw/
  *
- * Technical situation:
+ * Technical situation (verified 2026-11):
  * - No TCP WHOIS (port 43) server for .gw (whois.nic.gw does not resolve)
  * - No RDAP endpoint in the IANA bootstrap
- * - Web WHOIS available at https://registar.nic.gw/en/whois/<domain>/
+ * - Web WHOIS at https://registar.nic.gw/en/whois/<domain>/
  *   → WordPress-rendered HTML; data lives in <fieldset> blocks:
  *     <span>Section</span> + <label>Key:</label> followed by a bare text node
  *     or an <a> element holding the value
- *   - Registered domain → 200 with fieldsets (General data / Registrant /
- *     Administrative Contact)
+ *   - Registered domain → fieldsets (General data / Registrant /
+ *     Administrative Contact). The registry's template currently dies with a
+ *     PHP fatal error AFTER rendering the article, so registered lookups
+ *     return HTTP 500 with the full WHOIS payload still in the body —
+ *     the body MUST be parsed regardless of the status code.
  *   - Unregistered domain → HTTP 404 (WordPress 404 page)
+ * - Canonical result slug replaces "." with "-" (the site's own search form
+ *   302-redirects /whois/?s=nic.gw → /whois/nic-gw/); both spellings render,
+ *   the hyphenated one is canonical.
+ * - Only the /en/ variant carries English field labels; the default pt-PT
+ *   pages use Portuguese labels ("Dados gerais", "Data Submissão", ...).
  *
  * Dates are DD/MM/YYYY on the site and are converted to ISO (YYYY-MM-DD)
  * so the generic WHOIS parser can read them.
@@ -20,7 +28,7 @@
 import { load } from "cheerio";
 
 const NIC_GW_WHOIS = "https://registar.nic.gw/en/whois";
-const TIMEOUT_MS = 9_000;
+const TIMEOUT_MS = 12_000;
 
 export type NicGwResult =
   | { success: true; rawWhoisContent: string }
@@ -105,9 +113,13 @@ export async function lookupNicGw(domain: string): Promise<NicGwResult> {
     .replace(/\.+$/, "")
     .trim();
 
+  // Registry canonical form: dots become hyphens in the result slug
+  const slug = cleanDomain.replace(/\./g, "-");
+
   let html: string;
+  let status: number;
   try {
-    const res = await fetch(`${NIC_GW_WHOIS}/${encodeURIComponent(cleanDomain)}/`, {
+    const res = await fetch(`${NIC_GW_WHOIS}/${encodeURIComponent(slug)}/`, {
       signal: makeSignal(),
       headers: {
         "User-Agent":
@@ -117,16 +129,13 @@ export async function lookupNicGw(domain: string): Promise<NicGwResult> {
       },
       redirect: "follow",
     });
-    if (res.status === 404) {
+    status = res.status;
+    if (status === 404) {
       // Unregistered .gw domains get the WordPress 404 page
       return { success: false, blocked: false, reason: "Domain not found or not registered" };
     }
-    if (!res.ok) {
-      return {
-        success: false,
-        blocked: res.status === 403 || res.status === 429,
-        reason: `HTTP ${res.status}`,
-      };
+    if (status === 403 || status === 429) {
+      return { success: false, blocked: true, reason: `HTTP ${status}` };
     }
     html = await res.text();
   } catch (err: unknown) {
@@ -138,12 +147,18 @@ export async function lookupNicGw(domain: string): Promise<NicGwResult> {
     };
   }
 
-  // Sanity check: registered-domain pages contain the fieldset structure
+  // Sanity check: registered-domain pages contain the fieldset structure.
+  // The registry currently answers HTTP 500 for registered domains (its
+  // template fatals after rendering the article), so a non-2xx status with
+  // fieldsets in the body is still a successful lookup.
   if (!/<fieldset/i.test(html)) {
     return {
       success: false,
       blocked: false,
-      reason: "Unexpected response from registar.nic.gw",
+      reason:
+        status === 200
+          ? "Unexpected response from registar.nic.gw"
+          : `Unexpected response from registar.nic.gw (HTTP ${status})`,
     };
   }
 
