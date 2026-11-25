@@ -163,7 +163,7 @@ Entries discovered by the Agent during task execution should follow this format:
 - Context: full-site audit fix batch P0-P3 (commits ebb2188, 9fca731, 12066d4, 001bb53) deploy + live verification
 - Category: Operations & Deployment
 - Instructions:
-  - Vercel Hobby rejects sub-daily cron expressions at deployment CREATION, and that rejection silently kills the git-webhook deploy (no deployment ever appears); keep vercel.json crons daily — for 15-min email-queue drain use an external scheduler GETting /api/admin/process-email-queue with Authorization: Bearer <CRON_SECRET> (endpoint accepts it, verified 200)
+  - Vercel Hobby rejects sub-daily cron expressions at deployment CREATION, and that rejection silently kills the git-webhook deploy (no deployment ever appears); keep vercel.json crons daily — for 15-min email-queue drain use an external scheduler GETting /api/admin/process-email-queue with Authorization: Bearer <CRON_SECRET> (endpoint accepts it, verified 200); a comma-list like "30 4,16 * * *" (twice-daily) is ALSO rejected as sub-daily — split it into two once-daily entries (f69076673e 2026-09-24 introduced one and instantly failed every git-webhook deploy for ~2 months until the split on 2026-11-25)
   - next build regenerates public/sw.js + swaps the workbox-*.js hash (next-pwa artifacts, tracked since initial upload): git checkout both before committing; Vercel rebuilds them per deploy
   - Vercel deployments API embeds raw control chars in githubCommitMessage — node JSON.parse fails; sanitize with .replace(/[\x00-\x1f]+/g," ") before parsing; compare FULL sha
   - Vercel edge serves cached responses with rewritten cache-control (just "public"): judge edge caching by x-vercel-cache MISS->HIT + age headers, not the cache-control string

@@ -31,7 +31,11 @@
     },
     {
       "path": "/api/cron/drop-sources",
-      "schedule": "30 4,16 * * *"
+      "schedule": "30 4 * * *"
+    },
+    {
+      "path": "/api/cron/drop-sources",
+      "schedule": "30 16 * * *"
     }
   ],
   "functions": {
