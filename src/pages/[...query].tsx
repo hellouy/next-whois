@@ -289,7 +289,6 @@ async function _getServerSidePropsImpl(context: GetServerSidePropsContext) {
     try {
       // domainToASCII is a Node.js built-in — require() at call-site to prevent
       // webpack from bundling it into the client-side JavaScript chunk.
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
       const { domainToASCII } = require("url") as typeof import("url");
       asciiEncoded = domainToASCII(target.toLowerCase());
     } catch {

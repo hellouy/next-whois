@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { snipeStatusLabel, snipeFailReasonLabel } from "./snipe-status";
+import { snipeStatusLabel, snipeFailReasonLabel, snipeFailReasonCategory } from "./snipe-status";
 
 describe("snipeStatusLabel", () => {
   it("maps every lifecycle status to its Chinese label", () => {
@@ -40,5 +40,31 @@ describe("snipeFailReasonLabel", () => {
     expect(snipeFailReasonLabel("ERR_42_UNEXPECTED")).toBe("抢注未成功，如已扣费将自动解冻");
     expect(snipeFailReasonLabel(null)).toBeNull();
     expect(snipeFailReasonLabel(undefined)).toBeNull();
+  });
+});
+
+describe("snipeFailReasonCategory", () => {
+  it("buckets raw engine failure markers into stable categories", () => {
+    expect(snipeFailReasonCategory("taken_by_other")).toBe("taken_by_other");
+    expect(snipeFailReasonCategory("create returned no ope id")).toBe("no_ope_id");
+    expect(snipeFailReasonCategory("netim operation failed")).toBe("netim_failed");
+    expect(snipeFailReasonCategory("ope_unknown")).toBe("ope_unknown");
+    expect(snipeFailReasonCategory("hold_short")).toBe("hold_short");
+    expect(snipeFailReasonCategory("transient: timeout after 30s")).toBe("transient");
+    expect(snipeFailReasonCategory("registrar refused")).toBe("registrar_refused");
+    expect(snipeFailReasonCategory("domain is already registered")).toBe("already_registered");
+    expect(snipeFailReasonCategory("timeout after 30s")).toBe("timeout_network");
+  });
+
+  it("returns null for empty, blank, or already-human CJK reasons", () => {
+    expect(snipeFailReasonCategory(null)).toBeNull();
+    expect(snipeFailReasonCategory(undefined)).toBeNull();
+    expect(snipeFailReasonCategory("")).toBeNull();
+    expect(snipeFailReasonCategory("   ")).toBeNull();
+    expect(snipeFailReasonCategory("该域名已被他人抢注成功")).toBeNull();
+  });
+
+  it("falls back to unknown for unrecognized technical markers", () => {
+    expect(snipeFailReasonCategory("ERR_42_UNEXPECTED")).toBe("unknown");
   });
 });

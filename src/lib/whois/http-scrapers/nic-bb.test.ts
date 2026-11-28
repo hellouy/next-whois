@@ -79,4 +79,26 @@ describe("lookupNicBb", () => {
     if (r.success) return;
     expect(r.blocked).toBe(true);
   });
+
+  it("salvages a WHOIS payload from a 500 response body", async () => {
+    mockFetch(REGISTERED_HTML, 500);
+
+    const r = await lookupNicBb("bb.bb");
+
+    expect(r.success).toBe(true);
+    if (!r.success) return;
+    expect(r.rawWhoisContent).toContain("Domain Name: BB.BB");
+    expect(r.rawWhoisContent).toContain("Creation Date: 2008-08-12");
+  });
+
+  it("reports the HTTP status when a non-2xx body carries no WHOIS data", async () => {
+    mockFetch("<html><body>Gateway error</body></html>", 500);
+
+    const r = await lookupNicBb("bb.bb");
+
+    expect(r.success).toBe(false);
+    if (r.success) return;
+    expect(r.blocked).toBe(false);
+    expect(r.reason).toContain("HTTP 500");
+  });
 });

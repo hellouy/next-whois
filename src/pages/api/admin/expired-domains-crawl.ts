@@ -100,6 +100,7 @@ async function fetchAndUpsert(
 ): Promise<{ inserted: number; updated: number; leads: ExpiredDomainRow[] }> {
   const url = `${BASE}/domains/combinedexpired/?${urlParams.toString()}`;
   const res = await fetch(url, {
+    signal: AbortSignal.timeout(30_000),
     headers: {
       "Cookie": cookieStr,
       "User-Agent": UA,

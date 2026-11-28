@@ -129,6 +129,16 @@ describe("api/user/snipe-targets/[domain]", () => {
       const result = await callHandler("PATCH", { domain: "other.com" }, { action: "disable" });
       expect(result.code).toBe(404);
     });
+
+    it("maps a disable failure to 500 DISABLE_FAILED", async () => {
+      mocks.one.mockResolvedValueOnce(TARGET_ROW);
+      mocks.withTransaction.mockImplementationOnce(() => {
+        throw new Error("db down");
+      });
+      const result = await callHandler("PATCH", { domain: "dropme.com" }, { action: "disable" });
+      expect(result.code).toBe(500);
+      expect(result.body.code).toBe("DISABLE_FAILED");
+    });
   });
 
   describe("PATCH enable", () => {
@@ -214,6 +224,20 @@ describe("api/user/snipe-targets/[domain]", () => {
       });
       const result = await callHandler("PATCH", { domain: "dropme.com" }, { action: "enable" });
       expect(result.code).toBe(502);
+      expect(result.body.code).toBe("QUOTE_UNAVAILABLE");
+    });
+
+    it("maps an enable failure to 500 ACTION_FAILED", async () => {
+      mocks.one.mockResolvedValueOnce(null);
+      mocks.snipeServicePrice.mockResolvedValueOnce({
+        domain: "dropme.com", serviceCents: 4000, cnyCost: null, fxRate: 8, markup: 4, isPremium: null,
+      });
+      mocks.withTransaction.mockImplementationOnce(() => {
+        throw new Error("db down");
+      });
+      const result = await callHandler("PATCH", { domain: "dropme.com" }, { action: "enable" });
+      expect(result.code).toBe(500);
+      expect(result.body.code).toBe("ACTION_FAILED");
     });
   });
 });

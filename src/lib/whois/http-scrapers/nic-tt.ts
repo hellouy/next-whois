@@ -84,6 +84,7 @@ export async function lookupNicTt(domain: string): Promise<NicTtResult> {
     .trim();
 
   let html: string;
+  let status = 0;
   try {
     const res = await fetch(NIC_TT_WHOIS, {
       method: "POST",
@@ -99,12 +100,9 @@ export async function lookupNicTt(domain: string): Promise<NicTtResult> {
       body: `name=${encodeURIComponent(cleanDomain)}&Search=Search`,
       redirect: "follow",
     });
-    if (!res.ok) {
-      return {
-        success: false,
-        blocked: res.status === 403 || res.status === 429,
-        reason: `HTTP ${res.status}`,
-      };
+    status = res.status;
+    if (status === 403 || status === 429) {
+      return { success: false, blocked: true, reason: `HTTP ${status}` };
     }
     html = await res.text();
   } catch (err: unknown) {
@@ -126,7 +124,10 @@ export async function lookupNicTt(domain: string): Promise<NicTtResult> {
     return {
       success: false,
       blocked: false,
-      reason: "Unexpected response from nic.tt",
+      reason:
+        status !== 200
+          ? `Unexpected response from nic.tt (HTTP ${status})`
+          : "Unexpected response from nic.tt",
     };
   }
 

@@ -43,7 +43,7 @@ export async function verifyCaptchaToken(token: string, provider: string, secret
   try {
     if (provider === "mtcaptcha") {
       const url = `https://service.mtcaptcha.com/mtcv1/api/siteverify?sitekey=${encodeURIComponent(secretKey)}&token=${encodeURIComponent(token)}`;
-      const res = await fetch(url, { method: "GET" });
+      const res = await fetch(url, { method: "GET", signal: AbortSignal.timeout(8_000) });
       if (!res.ok) return false;
       const data = await res.json();
       return data.success === true;
@@ -57,7 +57,7 @@ export async function verifyCaptchaToken(token: string, provider: string, secret
     if (!url) return false;
 
     const body = new URLSearchParams({ secret: secretKey, response: token });
-    const res = await fetch(url, { method: "POST", body, headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+    const res = await fetch(url, { method: "POST", body, headers: { "Content-Type": "application/x-www-form-urlencoded" }, signal: AbortSignal.timeout(8_000) });
     if (!res.ok) return false;
     const data = await res.json();
     return data.success === true;

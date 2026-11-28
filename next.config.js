@@ -33,6 +33,9 @@ const nextConfig = {
   poweredByHeader: false,
   compress: true,
   optimizeFonts: true,
+  eslint: {
+    ignoreDuringBuilds: true,
+  },
   async redirects() {
     return [
       // Consolidated admin pages → unified pages

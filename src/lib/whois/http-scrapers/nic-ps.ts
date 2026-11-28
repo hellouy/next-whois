@@ -97,6 +97,7 @@ export async function lookupNicPs(domain: string): Promise<NicPsResult> {
 
   let html: string;
   let respHeaders: Headers;
+  let status = 0;
   try {
     const res = await fetch(
       `${PNINA_WHOIS}?domain=${encodeURIComponent(cleanDomain)}`,
@@ -113,12 +114,9 @@ export async function lookupNicPs(domain: string): Promise<NicPsResult> {
         redirect: "follow",
       },
     );
-    if (!res.ok) {
-      return {
-        success: false,
-        blocked: res.status === 403 || res.status === 429,
-        reason: `HTTP ${res.status}`,
-      };
+    status = res.status;
+    if (status === 403 || status === 429) {
+      return { success: false, blocked: true, reason: `HTTP ${status}` };
     }
     respHeaders = res.headers;
     html = await res.text();
@@ -149,7 +147,9 @@ export async function lookupNicPs(domain: string): Promise<NicPsResult> {
       blocked: false,
       reason: prettyExists
         ? "Domain not found or not registered"
-        : "Unexpected response from pnina.ps",
+        : status !== 200
+          ? `Unexpected response from pnina.ps (HTTP ${status})`
+          : "Unexpected response from pnina.ps",
     };
   }
 

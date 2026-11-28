@@ -111,11 +111,15 @@ export async function isBlockedHost(host: string): Promise<boolean> {
  * - Uses `redirect: 'manual'` so redirects are never followed blindly by
  *   the runtime; each hop is resolved and checked explicitly.
  * - Follows up to `maxRedirects` hops (default 3).
+ * - Each hop is bounded by a timeout and combined with any caller-provided
+ *   abort signal, so a stalled target cannot hold the request open.
  *
  * Throws when a host resolves to private/internal space, when the redirect
- * chain exceeds the limit, or when a redirect response lacks a Location
- * header.
+ * chain exceeds the limit, when a redirect response lacks a Location
+ * header, or when a hop times out / is aborted.
  */
+const HOP_FETCH_TIMEOUT_MS = 15_000;
+
 export async function safeFetchWithRedirectGuard(
   url: string,
   init: RequestInit,
@@ -127,14 +131,29 @@ export async function safeFetchWithRedirectGuard(
     if (await isBlockedHost(parsed.host)) {
       throw new Error(`SSRF guard: blocked host ${parsed.host}`);
     }
-    const res = await fetch(currentUrl, { ...init, redirect: "manual" });
-    if (res.status >= 300 && res.status < 400) {
-      const location = res.headers.get("location");
-      if (!location) throw new Error("Redirect response without Location header");
-      currentUrl = new URL(location, currentUrl).href;
-      continue;
+    const ac = new AbortController();
+    const timer = setTimeout(
+      () => ac.abort(new Error(`Fetch timed out after ${HOP_FETCH_TIMEOUT_MS}ms`)),
+      HOP_FETCH_TIMEOUT_MS
+    );
+    const onParentAbort = () => ac.abort(init.signal?.reason);
+    if (init.signal) {
+      if (init.signal.aborted) ac.abort(init.signal.reason);
+      else init.signal.addEventListener("abort", onParentAbort, { once: true });
     }
-    return res;
+    try {
+      const res = await fetch(currentUrl, { ...init, redirect: "manual", signal: ac.signal });
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get("location");
+        if (!location) throw new Error("Redirect response without Location header");
+        currentUrl = new URL(location, currentUrl).href;
+        continue;
+      }
+      return res;
+    } finally {
+      clearTimeout(timer);
+      if (init.signal) init.signal.removeEventListener("abort", onParentAbort);
+    }
   }
   throw new Error(`Too many redirects (max ${maxRedirects})`);
 }

@@ -9,6 +9,7 @@ import {
   type DashData, type SearchStats, type RecentSearch,
 } from "@/lib/dashboard-cache";
 import type { Subscription, Stamp, Order, BalanceTx, Plan, DashboardUser } from "@/components/dashboard/types";
+import { snipeApiErrorMessage } from "@/components/dashboard/snipe-status";
 
 export type DashTab = "subscriptions" | "stamps" | "account" | "membership";
 
@@ -261,11 +262,11 @@ export function useDashboard() {
       const res = await fetch(`/api/user/subscriptions?id=${encodeURIComponent(id)}&hard=1`, { method: "DELETE" });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || t("dashboard.op_failed"));
+        throw new Error(snipeApiErrorMessage(data, t) || t("dashboard.delete_failed"));
       }
       setSubscriptions(prev => prev.filter(s => s.id !== id));
       invalidateDashCache();
-      toast.success("订阅已删除");
+      toast.success(t("dashboard.sub_deleted"));
     } catch (err) {
       toast.error((err instanceof Error ? err.message : String(err)) || t("dashboard.op_failed"));
     } finally {

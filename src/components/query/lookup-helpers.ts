@@ -336,7 +336,6 @@ export function targetToDisplayName(target: string): string {
     if (!hasAce) return target;
     // domainToUnicode is a Node.js built-in — require() at call-site so webpack
     // does NOT bundle it into the client-side JavaScript chunk.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { domainToUnicode } = require("url") as typeof import("url");
     const unicode = domainToUnicode(target.toLowerCase());
     return unicode && unicode !== target.toLowerCase() ? unicode : target;

@@ -10,7 +10,7 @@ import {
   RiLoader4Line, RiArrowLeftSLine, RiCoinLine, RiRefreshLine,
   RiCheckboxCircleLine, RiFileTextLine, RiWalletLine,
 } from "@remixicon/react";
-import type { Order, BalanceTx } from "@/components/dashboard/types";
+import { fmt, type Order, type BalanceTx } from "@/components/dashboard/types";
 
 const CURRENCY_SYM: Record<string, string> = { CNY: "¥", USD: "$", EUR: "€", HKD: "HK$" };
 const STATUS_CLS: Record<string, string> = {
@@ -20,17 +20,11 @@ const STATUS_CLS: Record<string, string> = {
   expired: "text-muted-foreground bg-muted border-border",
 };
 
-const TX_TYPE_LABEL: Record<string, string> = {
-  hold: "抢注冻结",
-  unhold: "抢注解冻",
-  snipe: "抢注扣费",
-};
-
 export default function AccountOrders() {
   const router = useRouter();
   const { status: authStatus } = useSession();
   const settings = useSiteSettings();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
 
   const [orders, setOrders] = React.useState<Order[]>([]);
   const [loadingOrders, setLoadingOrders] = React.useState(true);
@@ -47,6 +41,12 @@ export default function AccountOrders() {
     alipay: t("dashboard.provider_alipay"),
     paypal: "PayPal",
   };
+
+  const txLabel = (tx: BalanceTx) =>
+    tx.type === "hold" ? t("dashboard.tx_type_hold")
+    : tx.type === "unhold" ? t("dashboard.tx_type_unhold")
+    : tx.type === "snipe" ? t("dashboard.tx_type_snipe")
+    : tx.description ?? tx.type;
 
   const load = React.useCallback(async () => {
     setLoadingOrders(true);
@@ -166,7 +166,7 @@ export default function AccountOrders() {
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-semibold truncate">{o.plan_name}</p>
                       <p className="text-[10px] text-muted-foreground">
-                        {PROVIDER_LABEL[o.provider] ?? o.provider} · {new Date(o.created_at).toLocaleDateString()}
+                        {PROVIDER_LABEL[o.provider] ?? o.provider} · {fmt(new Date(o.created_at), locale)}
                       </p>
                     </div>
                     <div className="text-right shrink-0">
@@ -212,10 +212,10 @@ export default function AccountOrders() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-[10px] text-muted-foreground truncate">
-                        {TX_TYPE_LABEL[tx.type] ?? tx.description ?? tx.type}
+                        {txLabel(tx)}
                       </p>
                       <p className="text-[9px] text-muted-foreground/50">
-                        {new Date(tx.created_at).toLocaleDateString()}
+                        {fmt(new Date(tx.created_at), locale)}
                       </p>
                     </div>
                     <span className={cn(

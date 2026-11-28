@@ -64,6 +64,7 @@ async function resolveRepo(): Promise<{ owner: string; repo: string } | null> {
 async function ghFetch(endpoint: string, token: string, options?: RequestInit): Promise<any> {
   const res = await fetch(`${GITHUB_API}${endpoint}`, {
     ...options,
+    signal: options?.signal ?? AbortSignal.timeout(15_000),
     headers: {
       Authorization: `token ${token}`,
       "Content-Type": "application/json",

@@ -31,7 +31,6 @@ export async function queryWhoisTcp(
   }
 
   return new Promise((resolve, reject) => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const net = require("node:net") as typeof import("net");
     // Hard cap on the response size: a well-behaved WHOIS reply is tens of KB.
     // A compromised/hijacked server could otherwise stream unbounded data and

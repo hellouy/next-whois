@@ -4,15 +4,16 @@ import { useRouter } from "next/router";
 import {
   RiLoader4Line, RiRefreshLine, RiSearchLine, RiCloseLine,
   RiArrowRightSLine, RiLink, RiScanLine, RiWalletLine,
-  RiCheckboxCircleLine, RiCloseCircleLine, RiArrowDownSLine,
+  RiCloseCircleLine,
 } from "@remixicon/react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { toast } from "sonner";
+import { useTranslation } from "@/lib/i18n";
 import type { UserSnipeTargetDto } from "@/pages/api/user/snipe-targets";
+import { fmt } from "./types";
 import {
-  SNIPE_STATUS_META, SNIPE_FILTERS, SNIPE_BALANCE_SYM,
-  snipeFailReasonLabel,
+  SNIPE_FILTERS, SNIPE_BALANCE_SYM, SNIPE_STATUS_LABEL_KEYS, SNIPE_CAPTION_KEYS,
+  getSnipeStatusMeta, snipeFailReasonKey,
   type SnipeFilter,
 } from "./snipe-status";
 
@@ -37,9 +38,20 @@ export function SnipeListView({
   onRefresh, onFilterChange, onSearch, onDisable,
 }: SnipeListViewProps) {
   const router = useRouter();
+  const { t, locale } = useTranslation();
 
   const openDetail = (domain: string) => {
     router.push(`/snipe/${encodeURIComponent(domain)}`);
+  };
+
+  const renderCaption = (target: UserSnipeTargetDto): string => {
+    if (target.status === "failed") {
+      const key = snipeFailReasonKey(target.failReason);
+      const reason = key ? t(key) : (target.failReason ?? "");
+      return reason ? t("snipe.caption.failed_reason", { reason }) : t("snipe.caption.failed");
+    }
+    const key = SNIPE_CAPTION_KEYS[target.status];
+    return key ? t(key) : "";
   };
 
   return (
@@ -54,13 +66,13 @@ export function SnipeListView({
                 type="button"
                 onClick={() => onFilterChange(f.key)}
                 className={cn(
-                  "inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-semibold border transition-colors min-h-[28px]",
+                  "inline-flex items-center gap-1 px-2 py-1.5 rounded-full text-[10px] font-semibold border transition-colors min-h-[36px]",
                   filter === f.key
                     ? "bg-violet-100 dark:bg-violet-900/50 text-violet-800 dark:text-violet-300 border-violet-400/60"
                     : "bg-muted/40 text-muted-foreground border-border hover:border-violet-300/50 hover:text-foreground"
                 )}
               >
-                {f.label}
+                {t(f.labelKey)}
               </button>
             ))}
           </div>
@@ -69,7 +81,7 @@ export function SnipeListView({
             onClick={onRefresh}
             disabled={loadingTargets}
             className="w-9 h-9 shrink-0 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-50 flex items-center justify-center touch-manipulation"
-            title="刷新"
+            title={t("dashboard.refresh")}
           >
             <RiLoader4Line className={cn("w-3.5 h-3.5", loadingTargets && "animate-spin")} />
           </button>
@@ -82,7 +94,7 @@ export function SnipeListView({
             type="text"
             value={search}
             onChange={e => onSearch(e.target.value)}
-            placeholder="搜索域名..."
+            placeholder={t("snipe.list.search_placeholder")}
             className="w-full h-9 pl-9 pr-8 rounded-xl border border-border bg-muted/30 text-xs focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 transition"
           />
           {search && (
@@ -110,9 +122,9 @@ export function SnipeListView({
       {!loadingTargets && errorTargets && (
         <div className="glass-panel border border-red-200/60 dark:border-red-800/40 rounded-2xl p-6 text-center space-y-3">
           <RiCloseCircleLine className="w-8 h-8 text-red-400 mx-auto" />
-          <p className="text-xs text-muted-foreground">抢注列表加载失败，请重试</p>
+          <p className="text-xs text-muted-foreground">{t("snipe.list.load_failed")}</p>
           <Button size="sm" onClick={onRefresh} className="h-9 rounded-xl text-xs">
-            <RiRefreshLine className="w-3.5 h-3.5" />重试
+            <RiRefreshLine className="w-3.5 h-3.5" />{t("common.retry")}
           </Button>
         </div>
       )}
@@ -124,14 +136,14 @@ export function SnipeListView({
             <RiScanLine className="w-5 h-5 text-violet-500" />
           </div>
           <div className="space-y-1">
-            <p className="text-sm font-bold">还没有抢注预定</p>
+            <p className="text-sm font-bold">{t("snipe.list.empty_title")}</p>
             <p className="text-xs text-muted-foreground leading-relaxed max-w-[240px] mx-auto">
-              在查询页设置到期提醒并勾选"同时预定抢注"，即可冻结余额抢占域名
+              {t("snipe.list.empty_desc")}
             </p>
           </div>
           <Link href="/">
             <Button size="sm" className="h-9 rounded-xl text-xs gap-1.5">
-              <RiScanLine className="w-3.5 h-3.5" />去查询页抢注
+              <RiScanLine className="w-3.5 h-3.5" />{t("snipe.list.empty_cta")}
             </Button>
           </Link>
         </div>
@@ -139,7 +151,8 @@ export function SnipeListView({
 
       {/* Target cards */}
       {!loadingTargets && !errorTargets && targets.map(target => {
-        const meta = SNIPE_STATUS_META[target.status] ?? { label: target.status, cls: "bg-muted text-muted-foreground", dot: "bg-muted" };
+        const meta = getSnipeStatusMeta(target.status);
+        const statusKey = SNIPE_STATUS_LABEL_KEYS[target.status];
         const frozenPct = target.serviceCents
           ? Math.min(100, Math.round((target.frozenCents / target.serviceCents) * 100))
           : 0;
@@ -165,11 +178,11 @@ export function SnipeListView({
                     <span className="text-sm font-semibold truncate">{target.domain}</span>
                     <span className={cn("text-[10px] px-1.5 py-0.5 rounded flex items-center gap-1 font-semibold border", meta.cls)}>
                       <span className={cn("w-1 h-1 rounded-full", meta.dot)} />
-                      {meta.label}
+                      {statusKey ? t(statusKey) : target.status}
                     </span>
                     {target.hasSubscription && (
                       <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400 font-semibold border border-sky-300/50 flex items-center gap-0.5">
-                        <RiLink className="w-2.5 h-2.5" />有关联订阅
+                        <RiLink className="w-2.5 h-2.5" />{t("snipe.list.linked_sub_badge")}
                       </span>
                     )}
                   </div>
@@ -180,7 +193,7 @@ export function SnipeListView({
                       href="/dashboard?tab=subscriptions"
                       onClick={e => e.stopPropagation()}
                       className="p-1.5 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-primary"
-                      title="管理订阅"
+                      title={t("snipe.list.manage_sub_title")}
                     >
                       <RiLink className="w-3.5 h-3.5" />
                     </Link>
@@ -192,8 +205,8 @@ export function SnipeListView({
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-[10px]">
                   <span className="text-muted-foreground">
-                    冻结 {SNIPE_BALANCE_SYM}{formatCents(target.frozenCents)}
-                    <span className="text-muted-foreground/50"> / 服务价 {SNIPE_BALANCE_SYM}{formatCents(target.serviceCents)}</span>
+                    {t("snipe.list.frozen_label", { sym: SNIPE_BALANCE_SYM, frozen: formatCents(target.frozenCents) })}
+                    <span className="text-muted-foreground/50"> / {t("snipe.list.service_fee_label", { sym: SNIPE_BALANCE_SYM, service: formatCents(target.serviceCents) })}</span>
                   </span>
                   <span className="text-muted-foreground tabular-nums">{frozenPct}%</span>
                 </div>
@@ -211,42 +224,34 @@ export function SnipeListView({
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1">
                     <RiWalletLine className="w-3 h-3 shrink-0" />
-                    需充值 {SNIPE_BALANCE_SYM}{formatCents(Math.max(0, shortfall))} 后开始抢占
+                    {t("snipe.list.need_topup", { sym: SNIPE_BALANCE_SYM, amount: formatCents(Math.max(0, shortfall)) })}
                   </p>
                   <Link href="/payment/recharge" onClick={e => e.stopPropagation()}>
-                    <Button size="sm" className="h-7 rounded-lg px-2 text-[11px] bg-amber-500 hover:bg-amber-600 text-white">
-                      去充值
+                    <Button size="sm" className="h-9 rounded-lg px-2 text-[11px] bg-amber-500 hover:bg-amber-600 text-white">
+                      {t("snipe.list.topup_btn")}
                     </Button>
                   </Link>
                 </div>
               ) : (
-                <p className="text-[11px] text-muted-foreground">
-                  {target.status === "armed" && "冻结完成 · 等待竞速期开始"}
-                  {target.status === "watching" && "正在等待参与竞速"}
-                  {target.status === "sniping" && "竞速进行中 · 系统正在抢注"}
-                  {target.status === "succeeded" && "抢注成功 · 域名已注册"}
-                  {target.status === "failed" && (target.failReason ? `抢注失败 · ${snipeFailReasonLabel(target.failReason)}` : "抢注失败")}
-                  {target.status === "cancelled" && "已取消 · 冻结金额已退还"}
-                  {target.status === "paused" && "已暂停"}
-                </p>
+                <p className="text-[11px] text-muted-foreground">{renderCaption(target)}</p>
               )}
 
               {/* Footer row */}
               <div className="flex items-center justify-between pt-0.5">
                 <span className="text-[10px] text-muted-foreground/60">
-                  预定于 {new Date(target.createdAt).toLocaleDateString()}
+                  {t("snipe.booked_on", { date: fmt(new Date(target.createdAt), locale) })}
                 </span>
                 {target.status === "armed" || target.status === "blocked_balance" || target.status === "sniping" ? (
                   <button
                     type="button"
                     onClick={e => { e.stopPropagation(); onDisable(target.domain); }}
-                    className="text-[10px] text-muted-foreground hover:text-red-500 px-2 py-1.5 min-h-[32px] rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors touch-manipulation"
+                    className="text-[10px] text-muted-foreground hover:text-red-500 px-2 py-1.5 min-h-[36px] rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors touch-manipulation"
                   >
-                    停用
+                    {t("snipe.list.disable")}
                   </button>
                 ) : (
                   <span className="text-[10px] text-muted-foreground/50 flex items-center gap-0.5">
-                    查看详情 <RiArrowRightSLine className="w-3 h-3" />
+                    {t("snipe.list.view_details")} <RiArrowRightSLine className="w-3 h-3" />
                   </span>
                 )}
               </div>

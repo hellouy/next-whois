@@ -395,7 +395,7 @@ export default function AdminNotifyServicePage() {
               placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/xxx"
             />
             <p className="text-[11px] text-muted-foreground">
-              在飞书群聊设置中添加机器人，选择"自定义机器人"获取 Webhook 地址
+              在飞书群聊设置中添加机器人，选择“自定义机器人”获取 Webhook 地址
             </p>
           </div>
           <TestButton

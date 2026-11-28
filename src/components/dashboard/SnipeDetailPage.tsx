@@ -2,18 +2,19 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import {
-  RiArrowLeftSLine, RiLoader4Line, RiWalletLine, RiArrowRightSLine,
+  RiArrowLeftSLine, RiLoader4Line, RiWalletLine,
   RiShieldCheckLine, RiTimeLine, RiCheckLine, RiCloseCircleLine,
   RiExternalLinkLine, RiVipCrownLine, RiArrowDownSLine, RiArrowUpSLine,
   RiScanLine, RiErrorWarningLine,
 } from "@remixicon/react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useTranslation, type TranslationKey } from "@/lib/i18n";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "@/components/ui/dialog";
-import { toast } from "sonner";
-import { SNIPE_BALANCE_SYM, getSnipeStatusMeta, snipeFailReasonLabel } from "./snipe-status";
+import { SNIPE_BALANCE_SYM, getSnipeStatusMeta, SNIPE_STATUS_LABEL_KEYS, snipeFailReasonKey } from "./snipe-status";
+import { fmt } from "./types";
 
 export type SnipeTargetDetail = {
   id: string;
@@ -44,11 +45,11 @@ export type SnipeDetailPageProps = {
   onDisable: () => void;
 };
 
-const FLOW_STEPS = [
-  { key: "book", label: "预定", desc: "勾选抢注预定了这个域名" },
-  { key: "freeze", label: "冻结", desc: "冻结服务费锁定抢占资格" },
-  { key: "race", label: "竞速", desc: "到期自动发起注册抢占" },
-  { key: "done", label: "成功 / 解冻", desc: "扣费注册或失败全额解冻" },
+const FLOW_STEPS: { key: string; labelKey: TranslationKey; descKey: TranslationKey }[] = [
+  { key: "book", labelKey: "snipe.flow.book_label", descKey: "snipe.flow.book_desc" },
+  { key: "freeze", labelKey: "snipe.flow.freeze_label", descKey: "snipe.flow.freeze_desc" },
+  { key: "race", labelKey: "snipe.flow.race_label", descKey: "snipe.flow.race_desc" },
+  { key: "done", labelKey: "snipe.flow.done_label", descKey: "snipe.flow.done_desc" },
 ];
 
 function stepStateFor(status: string, index: number): "done" | "current" | "todo" {
@@ -72,17 +73,18 @@ function stepStateFor(status: string, index: number): "done" | "current" | "todo
   return "todo";
 }
 
-function fmtDateTime(v: string | null | undefined): string {
+function fmtDateTime(v: string | null | undefined, locale?: string): string {
   if (!v) return "-";
   const d = new Date(v);
   if (Number.isNaN(d.getTime())) return v;
-  return d.toLocaleString("zh-CN", {
+  return d.toLocaleString(locale, {
     year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit",
   });
 }
 
 export function SnipeFlowSteps({ status }: { status: string }) {
+  const { t } = useTranslation();
   const currentIndex = FLOW_STEPS.findIndex(step => stepStateFor(status, FLOW_STEPS.indexOf(step)) === "current");
   return (
     <div className="grid grid-cols-4 gap-1">
@@ -108,8 +110,8 @@ export function SnipeFlowSteps({ status }: { status: string }) {
             <span className={cn(
               "text-[10px] font-semibold",
               isCurrent ? "text-primary" : isDone ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"
-            )}>{step.label}</span>
-            <span className="text-[8px] leading-tight text-muted-foreground/70 hidden sm:block">{step.desc}</span>
+            )}>{t(step.labelKey)}</span>
+            <span className="text-[8px] leading-tight text-muted-foreground/70 hidden sm:block">{t(step.descKey)}</span>
           </div>
         );
       })}
@@ -121,6 +123,7 @@ export function SnipeDetailPage({
   domain, target, balanceCents, loading, notFound, onEnable, onDisable,
 }: SnipeDetailPageProps) {
   const router = useRouter();
+  const { t, locale } = useTranslation();
   const [showDisableConfirm, setShowDisableConfirm] = React.useState(false);
   const [showRules, setShowRules] = React.useState(false);
   const [activating, setActivating] = React.useState(false);
@@ -148,15 +151,15 @@ export function SnipeDetailPage({
     return (
       <div className="glass-panel border border-border rounded-2xl p-8 text-center space-y-3 max-w-lg mx-auto">
         <RiCloseCircleLine className="w-10 h-10 text-muted-foreground/40 mx-auto" />
-        <p className="text-sm font-bold">尚未预定抢注这个域名</p>
-        <p className="text-xs text-muted-foreground">启用抢注后，域名到期释放的瞬间系统将自动为你发起注册抢占。</p>
+        <p className="text-sm font-bold">{t("snipe.detail.not_found_title")}</p>
+        <p className="text-xs text-muted-foreground">{t("snipe.detail.not_found_desc")}</p>
         <div className="flex items-center justify-center gap-2 pt-1">
           <Button variant="outline" size="sm" onClick={() => router.push("/dashboard?tab=subscriptions")} className="h-9 rounded-xl text-xs">
-            <RiArrowLeftSLine className="w-3.5 h-3.5" />返回抢注中心
+            <RiArrowLeftSLine className="w-3.5 h-3.5" />{t("snipe.detail.back")}
           </Button>
           <Button size="sm" onClick={handleEnable} disabled={activating} className="h-9 rounded-xl text-xs gap-1.5">
             {activating ? <RiLoader4Line className="w-3.5 h-3.5 animate-spin" /> : <RiShieldCheckLine className="w-3.5 h-3.5" />}
-            启用抢注
+            {t("snipe.detail.enable")}
           </Button>
         </div>
       </div>
@@ -164,8 +167,11 @@ export function SnipeDetailPage({
   }
 
   const meta = getSnipeStatusMeta(target.status);
+  const statusKey = SNIPE_STATUS_LABEL_KEYS[target.status];
   const shortfall = Math.max(0, (target.serviceCents ?? 0) - target.frozenCents);
   const isBlocked = target.status === "blocked_balance";
+  const failKey = snipeFailReasonKey(target.failReason);
+  const failText = target.failReason ? (failKey ? t(failKey) : target.failReason) : "";
 
   return (
     <div className="max-w-lg mx-auto space-y-3">
@@ -174,9 +180,9 @@ export function SnipeDetailPage({
         <button
           type="button"
           onClick={() => router.push("/dashboard?tab=subscriptions")}
-          className="flex items-center gap-0.5 text-[11px] text-muted-foreground hover:text-foreground px-2 py-1.5 rounded-lg hover:bg-muted transition-colors min-h-[32px]"
+          className="flex items-center gap-0.5 text-[11px] text-muted-foreground hover:text-foreground px-2 py-1.5 rounded-lg hover:bg-muted transition-colors min-h-[36px]"
         >
-          <RiArrowLeftSLine className="w-4 h-4" />返回抢注中心
+          <RiArrowLeftSLine className="w-4 h-4" />{t("snipe.detail.back")}
         </button>
       </div>
 
@@ -188,17 +194,17 @@ export function SnipeDetailPage({
           </div>
           <div className="flex-1 min-w-0">
             <h1 className="text-base font-bold truncate">{target.domain}</h1>
-            <p className="text-[10px] text-muted-foreground">预定于 {new Date(target.createdAt).toLocaleDateString()}</p>
+            <p className="text-[10px] text-muted-foreground">{t("snipe.booked_on", { date: fmt(new Date(target.createdAt), locale) })}</p>
           </div>
           <span className={cn("text-[10px] px-2 py-1 rounded-full flex items-center gap-1 font-semibold border", meta.cls)}>
             <span className={cn("w-1.5 h-1.5 rounded-full", meta.dot)} />
-            {meta.label}
+            {statusKey ? t(statusKey) : target.status}
           </span>
         </div>
 
         {target.hasSubscription && (
           <Link href="/dashboard?tab=subscriptions" className="flex items-center gap-1.5 text-[11px] text-sky-600 dark:text-sky-400 hover:underline">
-            <RiVipCrownLine className="w-3 h-3" />已关联到期提醒订阅，可前往管理
+            <RiVipCrownLine className="w-3 h-3" />{t("snipe.detail.linked_sub")}
             <RiExternalLinkLine className="w-3 h-3" />
           </Link>
         )}
@@ -206,7 +212,7 @@ export function SnipeDetailPage({
 
       {/* Flow steps */}
       <div className="glass-panel border border-border rounded-2xl p-3">
-        <p className="text-[11px] font-bold text-muted-foreground mb-2">抢注流程</p>
+        <p className="text-[11px] font-bold text-muted-foreground mb-2">{t("snipe.detail.flow_title")}</p>
         <SnipeFlowSteps status={target.status} />
       </div>
 
@@ -214,25 +220,25 @@ export function SnipeDetailPage({
       {(target.dropEta || target.huntStart || target.huntEnd) && (
         <div className="glass-panel border border-border rounded-2xl p-3.5 space-y-2">
           <p className="text-[11px] font-bold text-muted-foreground flex items-center gap-1">
-            <RiTimeLine className="w-3.5 h-3.5" />竞速窗口
+            <RiTimeLine className="w-3.5 h-3.5" />{t("snipe.detail.window_title")}
           </p>
           <div className="grid grid-cols-1 gap-1.5 text-[11px]">
             {target.dropEta && (
               <div className="flex items-center justify-between gap-3">
-                <span className="text-muted-foreground">预计释放</span>
-                <span className="font-medium text-right">{fmtDateTime(target.dropEta)}</span>
+                <span className="text-muted-foreground">{t("snipe.detail.drop_eta")}</span>
+                <span className="font-medium text-right">{fmtDateTime(target.dropEta, locale)}</span>
               </div>
             )}
             {target.huntStart && (
               <div className="flex items-center justify-between gap-3">
-                <span className="text-muted-foreground">竞速开始</span>
-                <span className="font-medium text-right">{fmtDateTime(target.huntStart)}</span>
+                <span className="text-muted-foreground">{t("snipe.detail.hunt_start")}</span>
+                <span className="font-medium text-right">{fmtDateTime(target.huntStart, locale)}</span>
               </div>
             )}
             {target.huntEnd && (
               <div className="flex items-center justify-between gap-3">
-                <span className="text-muted-foreground">竞速截止</span>
-                <span className="font-medium text-right">{fmtDateTime(target.huntEnd)}</span>
+                <span className="text-muted-foreground">{t("snipe.detail.hunt_end")}</span>
+                <span className="font-medium text-right">{fmtDateTime(target.huntEnd, locale)}</span>
               </div>
             )}
           </div>
@@ -240,35 +246,35 @@ export function SnipeDetailPage({
       )}
 
       {/* Failure explanation */}
-      {target.status === "failed" && target.failReason && (
+      {target.status === "failed" && failText && (
         <div className="glass-panel border border-rose-200 dark:border-rose-900/40 rounded-2xl p-3.5 space-y-1">
           <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1">
-            <RiErrorWarningLine className="w-3.5 h-3.5" />抢注未成功
+            <RiErrorWarningLine className="w-3.5 h-3.5" />{t("snipe.detail.fail_title")}
           </p>
-          <p className="text-[11px] text-muted-foreground leading-relaxed">{snipeFailReasonLabel(target.failReason)}</p>
+          <p className="text-[11px] text-muted-foreground leading-relaxed">{failText}</p>
         </div>
       )}
 
       {/* Key numbers */}
       <div className="grid grid-cols-2 gap-2">
         <div className="glass-panel border border-border rounded-2xl p-3.5">
-          <p className="text-[10px] text-muted-foreground flex items-center gap-1"><RiWalletLine className="w-3 h-3" />服务价（注册费用）</p>
+          <p className="text-[10px] text-muted-foreground flex items-center gap-1"><RiWalletLine className="w-3 h-3" />{t("snipe.detail.service_price")}</p>
           <p className="text-lg font-bold font-mono mt-1">{SNIPE_BALANCE_SYM}{(target.serviceCents ?? 0) / 100}</p>
         </div>
         <div className="glass-panel border border-border rounded-2xl p-3.5">
-          <p className="text-[10px] text-muted-foreground flex items-center gap-1"><RiShieldCheckLine className="w-3 h-3" />已冻结金额</p>
+          <p className="text-[10px] text-muted-foreground flex items-center gap-1"><RiShieldCheckLine className="w-3 h-3" />{t("snipe.detail.frozen_amount")}</p>
           <p className="text-lg font-bold font-mono mt-1 text-emerald-600 dark:text-emerald-400">{SNIPE_BALANCE_SYM}{(target.frozenCents ?? 0) / 100}</p>
         </div>
         <div className="glass-panel border border-border rounded-2xl p-3.5">
-          <p className="text-[10px] text-muted-foreground">当前余额</p>
+          <p className="text-[10px] text-muted-foreground">{t("snipe.detail.current_balance")}</p>
           <p className={cn("text-lg font-bold font-mono mt-1", balanceCents < (target.serviceCents ?? 0) ? "text-amber-600 dark:text-amber-400" : "")}>
             {SNIPE_BALANCE_SYM}{(balanceCents ?? 0) / 100}
           </p>
         </div>
         <div className="glass-panel border border-border rounded-2xl p-3.5">
-          <p className="text-[10px] text-muted-foreground flex items-center gap-1"><RiErrorWarningLine className="w-3 h-3" />待补缺口</p>
+          <p className="text-[10px] text-muted-foreground flex items-center gap-1"><RiErrorWarningLine className="w-3 h-3" />{t("snipe.detail.shortfall")}</p>
           <p className={cn("text-lg font-bold font-mono mt-1", shortfall > 0 ? "text-red-600 dark:text-red-400" : "text-emerald-600 dark:text-emerald-400")}>
-            {shortfall > 0 ? `${SNIPE_BALANCE_SYM}${(shortfall / 100).toFixed(2)}` : "无"}
+            {shortfall > 0 ? `${SNIPE_BALANCE_SYM}${(shortfall / 100).toFixed(2)}` : t("snipe.detail.none")}
           </p>
         </div>
       </div>
@@ -278,20 +284,20 @@ export function SnipeDetailPage({
         {isBlocked ? (
           <Link href="/payment/checkout" className="flex-1">
             <Button className="w-full h-10 rounded-xl text-xs bg-amber-500 hover:bg-amber-600 text-white gap-1.5">
-              <RiWalletLine className="w-3.5 h-3.5" />去充值启动抢注
+              <RiWalletLine className="w-3.5 h-3.5" />{t("snipe.detail.topup_cta")}
             </Button>
           </Link>
         ) : target.status === "armed" || target.status === "sniping" ? (
           <>
-            <Button className="flex-1 h-10 rounded-xl text-xs" disabled>抢注进行中</Button>
+            <Button className="flex-1 h-10 rounded-xl text-xs" disabled>{t("snipe.detail.in_progress")}</Button>
             <Button variant="outline" className="h-10 rounded-xl text-xs" onClick={() => setShowDisableConfirm(true)}>
-              停用
+              {t("snipe.list.disable")}
             </Button>
           </>
         ) : (
           <Button className="flex-1 h-10 rounded-xl text-xs gap-1.5" onClick={handleEnable} disabled={activating}>
             {activating ? <RiLoader4Line className="w-3.5 h-3.5 animate-spin" /> : <RiShieldCheckLine className="w-3.5 h-3.5" />}
-            启用抢注
+            {t("snipe.detail.enable")}
           </Button>
         )}
       </div>
@@ -303,26 +309,26 @@ export function SnipeDetailPage({
           onClick={() => setShowRules(v => !v)}
           className="w-full flex items-center justify-between px-4 py-3 text-left"
         >
-          <span className="text-[11px] font-bold text-muted-foreground">抢注说明与收费规则</span>
+          <span className="text-[11px] font-bold text-muted-foreground">{t("snipe.detail.rules_title")}</span>
           {showRules ? <RiArrowUpSLine className="w-4 h-4 text-muted-foreground" /> : <RiArrowDownSLine className="w-4 h-4 text-muted-foreground" />}
         </button>
         {showRules && (
           <div className="px-4 pb-4 space-y-2.5 text-[11px] text-muted-foreground leading-relaxed">
             <div className="flex items-start gap-1.5">
               <RiShieldCheckLine className="w-3 h-3 mt-0.5 shrink-0 text-violet-500" />
-              <p><span className="font-semibold text-foreground">收费：</span>服务费为注册预估价的若干倍（站点可配置，默认约 4 倍），用于覆盖代持与系统成本。实际以 Netim 注册价 × 汇率 × 倍率计算。</p>
+              <p><span className="font-semibold text-foreground">{t("snipe.detail.rules_fee_label")}</span>{t("snipe.detail.rules_fee_text")}</p>
             </div>
             <div className="flex items-start gap-1.5">
               <RiWalletLine className="w-3 h-3 mt-0.5 shrink-0 text-violet-500" />
-              <p><span className="font-semibold text-foreground">冻结机制：</span>启用时先冻结余额中的服务费；到期抢注成功后扣费，失败则全额解冻退还。</p>
+              <p><span className="font-semibold text-foreground">{t("snipe.detail.rules_freeze_label")}</span>{t("snipe.detail.rules_freeze_text")}</p>
             </div>
             <div className="flex items-start gap-1.5">
               <RiTimeLine className="w-3 h-3 mt-0.5 shrink-0 text-violet-500" />
-              <p><span className="font-semibold text-foreground">竞速窗口：</span>域名释放的瞬间系统自动发起注册。若余额不足会暂停等待充值，充值后自动恢复竞速。</p>
+              <p><span className="font-semibold text-foreground">{t("snipe.detail.rules_window_label")}</span>{t("snipe.detail.rules_window_text")}</p>
             </div>
             <div className="flex items-start gap-1.5">
               <RiVipCrownLine className="w-3 h-3 mt-0.5 shrink-0 text-violet-500" />
-              <p><span className="font-semibold text-foreground">归属与交付：</span>抢注成功后域名将注册到站方名下并托管，交付细节请查看会员协议。</p>
+              <p><span className="font-semibold text-foreground">{t("snipe.detail.rules_ownership_label")}</span>{t("snipe.detail.rules_ownership_text")}</p>
             </div>
           </div>
         )}
@@ -332,13 +338,13 @@ export function SnipeDetailPage({
       <Dialog open={showDisableConfirm} onOpenChange={setShowDisableConfirm}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>停用抢注？</DialogTitle>
+            <DialogTitle>{t("snipe.detail.disable_title")}</DialogTitle>
             <DialogDescription>
-              停用后将取消预定并解冻 {SNIPE_BALANCE_SYM}{(target.frozenCents ?? 0) / 100} 冻结金额。该域名可能被他人抢占。
+              {t("snipe.detail.disable_desc", { sym: SNIPE_BALANCE_SYM, amount: ((target.frozenCents ?? 0) / 100).toFixed(2) })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" size="sm" className="rounded-xl" onClick={() => setShowDisableConfirm(false)}>取消</Button>
+            <Button variant="outline" size="sm" className="rounded-xl" onClick={() => setShowDisableConfirm(false)}>{t("common.cancel")}</Button>
             <Button
               variant="destructive"
               size="sm"
@@ -348,7 +354,7 @@ export function SnipeDetailPage({
                 await onDisable();
               }}
             >
-              确认停用
+              {t("snipe.detail.disable_confirm")}
             </Button>
           </DialogFooter>
         </DialogContent>

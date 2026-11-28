@@ -1,4 +1,5 @@
 import React from "react";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -398,13 +399,13 @@ export function DomainReminderDialog({
                       : "You've already subscribed to this domain. Manage or cancel your subscription in the user center."}
                   </p>
                 </div>
-                <a
+                <Link
                   href="/dashboard?tab=subscriptions"
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-sky-500/10 border border-sky-400/30 text-sky-600 dark:text-sky-400 text-xs font-semibold hover:bg-sky-500/20 transition-colors"
                 >
                   {isZh ? "前往用户中心" : "Go to User Center"}
                   <RiArrowRightLine className="w-3.5 h-3.5" />
-                </a>
+                </Link>
                 <div>
                   <button
                     type="button"

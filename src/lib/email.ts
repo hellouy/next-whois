@@ -1435,6 +1435,7 @@ async function sendViaResend(to: string, subject: string, html: string): Promise
   for (const from of fromAddresses) {
     const resp = await fetch("https://api.resend.com/emails", {
       method: "POST",
+      signal: AbortSignal.timeout(10_000),
       headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({ from, to, subject, html }),
     });

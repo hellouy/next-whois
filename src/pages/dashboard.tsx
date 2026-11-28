@@ -409,6 +409,7 @@ export default function DashboardPage() {
               redeeming={redeeming}
               paymentEnabled={paymentEnabled}
               siteSettings={siteSettings}
+              locale={locale}
               t={t}
               setShowBalanceTxs={setShowBalanceTxs}
               setLoadingBalanceTxs={setLoadingBalanceTxs}

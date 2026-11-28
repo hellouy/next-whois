@@ -26,6 +26,7 @@ export function snipeStatusLabel(status: string): string {
  * `transient: timeout`); users should never see those directly.
  */
 const SNIPE_FAIL_REASON_LABELS: Array<[RegExp, string]> = [
+  [/^taken_by_other$/i, "已被其他用户预定抢注"],
   [/no ope id/i, "注册接口未返回受理编号，抢注未成功"],
   [/netim operation failed/i, "注册商受理失败，抢注未成功"],
   [/ope_unknown/i, "注册结果未知，请留意后续通知"],
@@ -44,5 +45,39 @@ export function snipeFailReasonLabel(reason: string | null | undefined): string 
     if (re.test(reason)) return label;
   }
   return "抢注未成功，如已扣费将自动解冻";
+}
+
+export type SnipeFailReasonCategory =
+  | "taken_by_other"
+  | "no_ope_id"
+  | "netim_failed"
+  | "ope_unknown"
+  | "hold_short"
+  | "transient"
+  | "registrar_refused"
+  | "already_registered"
+  | "timeout_network"
+  | "unknown";
+
+/**
+ * Bucket a raw engine `fail_reason` marker into a stable category so UIs can
+ * map it to a translated message. Returns null for empty input or for
+ * already-human-readable (CJK) text, which must be displayed as-is.
+ */
+export function snipeFailReasonCategory(reason: string | null | undefined): SnipeFailReasonCategory | null {
+  if (!reason) return null;
+  const trimmed = reason.trim();
+  if (!trimmed) return null;
+  if (/^taken_by_other$/i.test(trimmed)) return "taken_by_other";
+  if (/[\u4e00-\u9fff]/.test(trimmed)) return null;
+  if (/no ope id/i.test(trimmed)) return "no_ope_id";
+  if (/netim operation failed/i.test(trimmed)) return "netim_failed";
+  if (/ope_unknown/i.test(trimmed)) return "ope_unknown";
+  if (/hold_short/i.test(trimmed)) return "hold_short";
+  if (/^transient:/i.test(trimmed)) return "transient";
+  if (/refused|rejected|denied/i.test(trimmed)) return "registrar_refused";
+  if (/already regist|unavailable|taken/i.test(trimmed)) return "already_registered";
+  if (/timeout|network/i.test(trimmed)) return "timeout_network";
+  return "unknown";
 }
 

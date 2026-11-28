@@ -186,7 +186,7 @@ export default function TermsPage() {
       content: (
         <div className="space-y-3">
           <Paragraph>
-            本服务按"现状"提供，不附带任何明示或暗示的保证。具体包括：
+            本服务按“现状”提供，不附带任何明示或暗示的保证。具体包括：
           </Paragraph>
           <BulletList items={[
             "数据准确性：WHOIS/RDAP 数据直接来源于注册管理机构，可能存在延迟、不完整或不准确的情况。域名注册价格数据来自第三方，仅供参考，实际价格以注册商官网为准。",
@@ -199,7 +199,7 @@ export default function TermsPage() {
       contentEn: (
         <div className="space-y-3">
           <Paragraph>
-            This service is provided "as is" without any express or implied warranties. Specifically:
+            This service is provided “as is” without any express or implied warranties. Specifically:
           </Paragraph>
           <BulletList items={[
             "Data accuracy: WHOIS/RDAP data is sourced directly from registries and may be delayed, incomplete, or inaccurate. Domain pricing data comes from third parties and is for reference only — always verify on the registrar's official website.",
@@ -260,7 +260,7 @@ export default function TermsPage() {
       contentEn: (
         <div className="space-y-3">
           <Paragraph>
-            This platform is built on open-source projects. WHOIS/RDAP query results are public data from domain registries. The platform's design, interface, and functional implementation are protected by copyright.
+            This platform is built on open-source projects. WHOIS/RDAP query results are public data from domain registries. The platform’s design, interface, and functional implementation are protected by copyright.
           </Paragraph>
           <Paragraph>
             You are free to view query results for personal research purposes. Systematic scraping, copying, or commercial exploitation of platform content and data is prohibited without permission.

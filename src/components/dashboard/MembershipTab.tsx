@@ -10,7 +10,7 @@ import {
   RiCoupon2Line, RiFileTextLine, RiRefreshLine, RiCheckboxCircleLine,
   RiArrowRightLine,
 } from "@remixicon/react";
-import type { Order, BalanceTx, Plan, TFunction } from "./types";
+import { fmt, type Order, type BalanceTx, type Plan, type TFunction } from "./types";
 import type { SiteSettings } from "@/lib/site-settings";
 
 export type MembershipTabProps = {
@@ -30,6 +30,7 @@ export type MembershipTabProps = {
   redeeming: boolean;
   paymentEnabled: boolean;
   siteSettings: SiteSettings;
+  locale: string;
   t: TFunction;
   setShowBalanceTxs: (v: boolean) => void;
   setLoadingBalanceTxs: (v: boolean) => void;
@@ -49,24 +50,12 @@ const STATUS_CLS: Record<string, string> = {
   expired: "text-muted-foreground bg-muted border-border",
 };
 
-// Chinese labels for snipe-related balance transactions. Anything unmapped
-// falls back to the raw type string.
-const TX_TYPE_LABEL: Record<string, string> = {
-  hold: "抢注冻结",
-  unhold: "抢注解冻",
-  snipe: "抢注扣费",
-};
-
-function txLabel(tx: BalanceTx): string {
-  return TX_TYPE_LABEL[tx.type] ?? tx.description ?? tx.type;
-}
-
 export function MembershipTab({
   subscriptionAccessDB, subscriptionExpiresAt, loadingData,
   balanceCents, membershipPlan, orders, loadingOrders,
   balanceTxs, showBalanceTxs, loadingBalanceTxs,
   plans, loadingPlans, redeemCode, redeeming,
-  paymentEnabled, siteSettings, t,
+  paymentEnabled, siteSettings, locale, t,
   setShowBalanceTxs, setLoadingBalanceTxs, setBalanceTxs, setBalanceCents,
   setOrders, setLoadingOrders, onRedeemCode, setRedeemCode,
 }: MembershipTabProps) {
@@ -88,6 +77,12 @@ export function MembershipTab({
   const PROVIDER_LABEL: Record<string, string> = {
     stripe: t("dashboard.provider_stripe"), xunhupay: t("dashboard.provider_xunhupay"), alipay: t("dashboard.provider_alipay"), paypal: "PayPal",
   };
+
+  const txLabel = (tx: BalanceTx) =>
+    tx.type === "hold" ? t("dashboard.tx_type_hold")
+    : tx.type === "unhold" ? t("dashboard.tx_type_unhold")
+    : tx.type === "snipe" ? t("dashboard.tx_type_snipe")
+    : tx.description ?? tx.type;
 
   return (
     <motion.div key="membership" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }} className="space-y-4">
@@ -116,7 +111,7 @@ export function MembershipTab({
             {subscriptionAccessDB ? (
               <p className="text-[10px] text-muted-foreground">
                 {isLifetime ? t("dashboard.lifetime_member") : expiresDate
-                  ? t("dashboard.valid_until_details", { date: expiresDate.toLocaleDateString(), days: remainingDays ?? 0 })
+                  ? t("dashboard.valid_until_details", { date: fmt(expiresDate, locale), days: remainingDays ?? 0 })
                   : t("dashboard.in_membership")}
               </p>
             ) : (
@@ -192,7 +187,7 @@ export function MembershipTab({
                         {txLabel(tx)}
                       </p>
                       <p className="text-[9px] text-muted-foreground/50">
-                        {new Date(tx.created_at).toLocaleDateString()}
+                        {fmt(new Date(tx.created_at), locale)}
                       </p>
                     </div>
                     <span className={cn(
@@ -396,7 +391,7 @@ export function MembershipTab({
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-semibold truncate">{o.plan_name}</p>
                   <p className="text-[10px] text-muted-foreground">
-                    {PROVIDER_LABEL[o.provider] ?? o.provider} · {new Date(o.created_at).toLocaleDateString()}
+                    {PROVIDER_LABEL[o.provider] ?? o.provider} · {fmt(new Date(o.created_at), locale)}
                   </p>
                 </div>
                 <div className="text-right shrink-0">

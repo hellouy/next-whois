@@ -376,7 +376,7 @@ export default function AdminLinksPage() {
                       自动获取
                     </button>
                   </div>
-                  <p className="text-[10px] text-muted-foreground">支持任意图片 URL，或点击"自动获取"使用 Google Favicon 服务</p>
+                  <p className="text-[10px] text-muted-foreground">支持任意图片 URL，或点击“自动获取”使用 Google Favicon 服务</p>
                 </div>
               </div>
               <div className="flex gap-2">
@@ -415,7 +415,7 @@ export default function AdminLinksPage() {
                 {links.length === 0 ? "还没有添加任何链接" : "该筛选条件下暂无链接"}
               </p>
               {links.length === 0 && (
-                <p className="text-xs text-muted-foreground/60 mt-1">点击"添加链接"来创建第一条友情链接</p>
+                <p className="text-xs text-muted-foreground/60 mt-1">点击“添加链接”来创建第一条友情链接</p>
               )}
             </div>
           ) : (

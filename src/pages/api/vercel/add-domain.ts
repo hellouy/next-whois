@@ -21,7 +21,7 @@ function projectUrl(path = "") {
 async function getDomainInfo(domain: string) {
   const res = await fetch(
     `${VERCEL_API}/v9/projects/${process.env.VERCEL_PROJECT_ID}/domains/${domain}`,
-    { headers: headers() },
+    { headers: headers(), signal: AbortSignal.timeout(10_000) },
   );
   return res.ok ? res.json() : null;
 }
@@ -64,6 +64,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const addRes = await fetch(projectUrl(), {
     method: "POST",
+    signal: AbortSignal.timeout(10_000),
     headers: headers(),
     body: JSON.stringify({ name: domain }),
   });

@@ -61,7 +61,6 @@ function AdUnit({
       if (win.DOMPurify) {
         sanitized = win.DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
       } else {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
         const mod = require("dompurify") as unknown as {
           default?: { sanitize: (h: string, o: object) => string };
           sanitize?: (h: string, o: object) => string;

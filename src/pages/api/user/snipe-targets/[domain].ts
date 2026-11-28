@@ -102,7 +102,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(200).json({ ok: true, snipe: { status: "cancelled", releasedCents: released } });
       } catch (err) {
         logger.error("[snipe-targets] PATCH disable error:", err instanceof Error ? err.message : String(err));
-        return res.status(500).json({ error: "停用失败，请稍后重试" });
+        return res.status(500).json({ error: "Failed to disable snipe target", code: "DISABLE_FAILED" });
       }
     }
 
@@ -116,7 +116,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     try {
       const quote = await snipeServicePrice(domain);
       if (!quote || quote.serviceCents == null || quote.serviceCents <= 0) {
-        return res.status(502).json({ error: "无法获取注册报价，抢注暂不可用" });
+        return res.status(502).json({ error: "Registry quote unavailable", code: "QUOTE_UNAVAILABLE" });
       }
       const serviceCents = quote.serviceCents as number;
 
@@ -152,10 +152,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(200).json({ ok: true, snipe: { status: "armed", serviceCents } });
     } catch (err) {
       if (err instanceof SnipeTakenError) {
-        return res.status(409).json({ error: "该域名已被其他用户预定抢注", code: "SNIPE_TAKEN" });
+        return res.status(409).json({ error: "Another user has already preordered snipe registration for this domain", code: "SNIPE_TAKEN" });
       }
       logger.error("[snipe-targets] PATCH enable error:", err instanceof Error ? err.message : String(err));
-      return res.status(500).json({ error: "抢注操作失败，请稍后重试" });
+      return res.status(500).json({ error: "Snipe action failed", code: "ACTION_FAILED" });
     }
   }
 

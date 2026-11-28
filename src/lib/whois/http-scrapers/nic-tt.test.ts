@@ -70,4 +70,27 @@ describe("lookupNicTt", () => {
     expect(r.blocked).toBe(false);
     expect(r.reason).toContain("Unexpected response");
   });
+
+  it("salvages a WHOIS table from a 500 response body", async () => {
+    mockFetch(REGISTERED_HTML, 500);
+
+    const r = await lookupNicTt("nic.tt");
+
+    expect(r.success).toBe(true);
+    if (!r.success) return;
+    expect(r.domain).toBe("nic.tt");
+    expect(r.rawWhoisContent).toContain("Domain Name: nic.tt");
+    expect(r.createdDate).toBe("2006-10-15");
+  });
+
+  it("reports the HTTP status when a non-2xx body has no data table", async () => {
+    mockFetch("<html><body>Gateway error</body></html>", 503);
+
+    const r = await lookupNicTt("nic.tt");
+
+    expect(r.success).toBe(false);
+    if (r.success) return;
+    expect(r.blocked).toBe(false);
+    expect(r.reason).toContain("HTTP 503");
+  });
 });

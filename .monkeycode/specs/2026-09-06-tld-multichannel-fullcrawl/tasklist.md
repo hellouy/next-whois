@@ -19,3 +19,11 @@ Created: 2026-09-06
 ## 待办（全量跑）
 
 - [ ] **T11 全量后台跑**: `node scripts/batch-scrape.mjs --type iana`（先 seed 缺口，再分渠道抓取，监控占比）
+
+## 审计修复补记（2026-11-28）
+
+- [x] **A1 超时兜底**: 16 处无超时 fetch 补 AbortSignal.timeout（drop-sources、payment、email、captcha、admin/vercel 路由等）
+- [x] **A2 Salvaging**: nic-bb/nic-tt/nic-ph/nic-ps 仅 403/429 提前 blocked，其余非 2xx 先读 body，含有效 WHOIS 数据时 salvaging 成功
+- [x] **A3 SSRF 逐跳超时**: `safeFetchWithRedirectGuard` 每跳 15s AbortController + 父信号传播 + finally 清理
+- [x] **A4 Scraper 测试**: nic-bb/nic-tt 各 +2 salvaging 用例（500+有效 body 成功、500+无数据报 HTTP 状态）；新建 nic-ph(7)/nic-ps(6)/nic-ba(10) 测试
+- [x] **A5 验证**: tsc 0 错误；vitest 764 全绿；eslint 全项目 0 error

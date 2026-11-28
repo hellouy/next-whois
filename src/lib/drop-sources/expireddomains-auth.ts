@@ -34,6 +34,7 @@ export async function loginToExpiredDomains(username: string, password: string):
   // The site migrated to www.expireddomains.net and its login form now posts to
   // /logincheck/ with fields `login`, `password`, `rememberme` (no CSRF token).
   const getRes = await fetch(EXPIREDDOMAINS_LOGIN_URL, {
+    signal: AbortSignal.timeout(15_000),
     headers: { "User-Agent": EXPIREDDOMAINS_UA },
     redirect: "follow",
   });
@@ -41,6 +42,7 @@ export async function loginToExpiredDomains(username: string, password: string):
 
   const postRes = await fetch(EXPIREDDOMAINS_LOGIN_CHECK_URL, {
     method: "POST",
+    signal: AbortSignal.timeout(15_000),
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
       "Cookie": cookieHeader(loginCookies),
@@ -62,6 +64,7 @@ export async function loginToExpiredDomains(username: string, password: string):
   if (authUrl && authUrl.includes("/auth/")) {
     try {
       const authRes = await fetch(authUrl, {
+        signal: AbortSignal.timeout(15_000),
         headers: {
           "Cookie": cookieHeader([...loginCookies, ...postCookies]),
           "User-Agent": EXPIREDDOMAINS_UA,

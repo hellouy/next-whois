@@ -470,6 +470,7 @@ export async function paypalGetToken(): Promise<string> {
   const basic = Buffer.from(`${clientId}:${secret}`).toString("base64");
   const res = await fetch(`${PAYPAL_BASE}/v1/oauth2/token`, {
     method: "POST",
+    signal: AbortSignal.timeout(10_000),
     headers: { Authorization: `Basic ${basic}`, "Content-Type": "application/x-www-form-urlencoded" },
     body: "grant_type=client_credentials",
   });
@@ -486,6 +487,7 @@ export async function paypalCreateOrder(params: {
   const PAYPAL_BASE = await getPaypalBase();
   const res = await fetch(`${PAYPAL_BASE}/v2/checkout/orders`, {
     method: "POST",
+    signal: AbortSignal.timeout(10_000),
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       intent: "CAPTURE",
@@ -523,6 +525,7 @@ export async function paypalCaptureOrder(paypalOrderId: string): Promise<{
   const PAYPAL_BASE = await getPaypalBase();
   const res = await fetch(`${PAYPAL_BASE}/v2/checkout/orders/${paypalOrderId}/capture`, {
     method: "POST",
+    signal: AbortSignal.timeout(10_000),
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
   });
   const data = await res.json() as any;

@@ -48,6 +48,7 @@ export async function lookupNicBb(domain: string): Promise<NicBbResult> {
   }
 
   let html: string;
+  let status = 0;
   try {
     const res = await fetch(`${BB_WHOIS}${encodeURIComponent(cleanDomain)}`, {
       method: "GET",
@@ -59,12 +60,9 @@ export async function lookupNicBb(domain: string): Promise<NicBbResult> {
         "Accept-Language": "en-US,en;q=0.9",
       },
     });
-    if (!res.ok) {
-      return {
-        success: false,
-        blocked: res.status === 403 || res.status === 429,
-        reason: `HTTP ${res.status}`,
-      };
+    status = res.status;
+    if (status === 403 || status === 429) {
+      return { success: false, blocked: true, reason: `HTTP ${status}` };
     }
     html = await res.text();
   } catch (err: unknown) {
@@ -80,9 +78,18 @@ export async function lookupNicBb(domain: string): Promise<NicBbResult> {
   const preText = $("pre").first().text().replace(/\r/g, "").trim();
 
   // Registered responses carry a "Domain Name:" line; the availability page
-  // only contains the legal disclaimer text.
+  // only contains the legal disclaimer text. Non-2xx statuses may still carry
+  // a full WHOIS payload in the body (registry-side template errors), so the
+  // body is parsed regardless of the status code.
   if (!/^Domain Name:/im.test(preText)) {
-    return { success: false, blocked: false, reason: "Domain not found or not registered" };
+    return {
+      success: false,
+      blocked: false,
+      reason:
+        status !== 200
+          ? `Unexpected response from whois.telecoms.gov.bb (HTTP ${status})`
+          : "Domain not found or not registered",
+    };
   }
 
   return { success: true, domain: cleanDomain, rawWhoisContent: preText };

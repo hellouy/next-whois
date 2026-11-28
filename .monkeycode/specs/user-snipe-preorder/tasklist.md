@@ -73,3 +73,12 @@
 - [x] 20. P3 详情页竞速窗口 — `SnipeDetailPage.tsx` 新增预计释放/竞速开始/竞速截止展示；失败原因经 `snipeFailReasonLabel` 中文化（列表页同步）
 - [x] 21. P3 铃铛容量 — 通知下拉 `limit=8 → 20`
 - [x] 22. 验证 — `tsc --noEmit` 0 错误；vitest 全量通过（含 `snipe-status.test.ts` 6 例、`snipe-balance.test.ts` 跨用户复用 4 例）；真实库确认 `channels`/`tld_crawl_progress` 迁移生效
+
+## 阶段七：抢注中心 i18n 与错误契约加固（2026-11-28 审计修复）
+
+- [x] 23. 错误契约 — `snipe-targets/[domain].ts` 与 `subscriptions.ts` 的 9 处错误出口改为英文机器文案 + `code` 字段（DISABLE_FAILED / QUOTE_UNAVAILABLE / SNIPE_TAKEN / ACTION_FAILED / SNIPE_ACTIVE / DELETE_FAILED）；409 SNIPE_TAKEN 保留 code
+- [x] 24. 客户端解析 — UI 层 `snipe-status.ts` 新增 `SNIPE_ERROR_KEYS` 与 `snipeApiErrorMessage(data, t)`；订阅 Tab、抢注详情页、useDashboard.deleteSubscription 统一按 code 映射 t() 文案
+- [x] 25. 失败原因机器 token — 409 响应后前端写 `failReason: "taken_by_other"`；`snipeFailReasonCategory` 桶映射（taken_by_other 精确最先、CJK 原文透传、10 类兜底 unknown）驱动列表/详情友好文案
+- [x] 26. i18n — 抢注三页 + 订阅 Tab + 订单/会员流水 + dashboard 外壳共 123 新键（snipe.* 98 + dashboard 25），8 语言同步；日期经 `fmt(date, locale)` 本地化
+- [x] 27. 测试 — `snipe-status.test.ts` 新增分类 3 例；`[domain].test.ts` 新增 DISABLE_FAILED/ACTION_FAILED 500 用例与 QUOTE_UNAVAILABLE code 断言
+- [x] 28. 验证 — tsc 0 错误；vitest 764 全绿；check:i18n 8 文件同步；eslint 全项目 0 error；提交推送待用户确认

@@ -542,7 +542,7 @@ export default function AdminSponsorsPage() {
                         <div className="flex items-center gap-2 mt-0.5 text-xs text-muted-foreground">
                           {s.amount && <span className="text-rose-500 font-medium">{CURRENCY_SYMBOL[s.currency] || s.currency}{parseFloat(s.amount).toFixed(0)}</span>}
                           {s.sponsor_date && <span>{s.sponsor_date.slice(0, 10)}</span>}
-                          {s.message && <span className="truncate max-w-[160px]">"{s.message}"</span>}
+                          {s.message && <span className="truncate max-w-[160px]">“{s.message}”</span>}
                         </div>
                       </div>
                       <div className="flex items-center gap-1 flex-shrink-0">

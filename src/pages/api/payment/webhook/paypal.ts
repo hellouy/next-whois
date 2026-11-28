@@ -19,6 +19,7 @@ async function verifyPaypalWebhook(
     const base = await getPaypalBase();
     const verifyRes = await fetch(`${base}/v1/notifications/verify-webhook-signature`, {
       method: "POST",
+      signal: AbortSignal.timeout(10_000),
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         transmission_id:   req.headers["paypal-transmission-id"],

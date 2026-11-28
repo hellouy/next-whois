@@ -28,7 +28,7 @@ import {
   SnipeListView, type SnipeListViewProps,
 } from "./SnipeListView";
 import {
-  isSnipeActive, type SnipeFilter,
+  isSnipeActive, snipeApiErrorMessage, SNIPE_BALANCE_SYM, type SnipeFilter,
 } from "./snipe-status";
 
 export type SubscriptionsTabProps = {
@@ -127,14 +127,16 @@ export function SubscriptionsTab({
         body: JSON.stringify({ action: "disable" }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "停用失败");
+      if (!res.ok) throw new Error(snipeApiErrorMessage(data, t) || t("dashboard.disable_failed"));
       const released = data.snipe?.releasedCents ?? 0;
-      toast.success(released > 0 ? `已停用并解冻 ¥${(released / 100).toFixed(2)}` : "已停用抢注");
+      toast.success(released > 0
+        ? t("dashboard.disable_refund", { sym: SNIPE_BALANCE_SYM, amount: (released / 100).toFixed(2) })
+        : t("dashboard.disabled_snipe"));
       await loadSnipeTargets();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "停用失败，请稍后重试");
+      toast.error((err instanceof Error ? err.message : String(err)) || t("dashboard.disable_failed_retry"));
     }
-  }, [loadSnipeTargets]);
+  }, [loadSnipeTargets, t]);
 
   const toggleExpand = (id: string) => {
     setExpandedIds(prev => {
@@ -166,7 +168,7 @@ export function SubscriptionsTab({
           )}
           <span className="relative z-10 flex items-center gap-1.5">
             <RiCalendarLine className="w-3.5 h-3.5" />
-            订阅
+            {t("dashboard.sub_tab")}
             {subscriptions.length > 0 && (
               <span className={cn(
                 "text-[10px] font-bold px-1 py-0 rounded-full min-w-[16px] text-center leading-4",
@@ -192,7 +194,7 @@ export function SubscriptionsTab({
           )}
           <span className="relative z-10 flex items-center gap-1.5">
             <RiScanLine className="w-3.5 h-3.5" />
-            抢注
+            {t("dashboard.snipe_tab")}
             {snipeCount > 0 && (
               <span className={cn(
                 "text-[10px] font-bold px-1 py-0 rounded-full min-w-[16px] text-center leading-4",
@@ -264,8 +266,8 @@ export function SubscriptionsTab({
               <button
                 type="button"
                 className="w-9 h-9 flex items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-muted hover:text-foreground transition-colors active:scale-[0.94] touch-manipulation"
-                title="更多操作"
-                aria-label="更多操作"
+                title={t("dashboard.more_actions")}
+                aria-label={t("dashboard.more_actions")}
               >
                 <RiMore2Line className="w-4 h-4" />
               </button>
@@ -317,7 +319,7 @@ export function SubscriptionsTab({
       {subscriptionExpiresAt && (
         <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-violet-50 dark:bg-violet-950/20 border border-violet-200/50 dark:border-violet-700/30 text-[11px] text-violet-700 dark:text-violet-400">
           <RiVipCrownLine className="w-3 h-3 shrink-0" />
-          <span>{t("dashboard.member_until")} <span className="font-semibold font-mono">{new Date(subscriptionExpiresAt).toLocaleDateString()}</span></span>
+          <span>{t("dashboard.member_until")} <span className="font-semibold font-mono">{fmt(new Date(subscriptionExpiresAt), locale)}</span></span>
         </div>
       )}
 
@@ -527,12 +529,12 @@ export function SubscriptionsTab({
                     )}
                     {sub.active && sub.snipe?.status === "armed" && (
                       <Link href={`/snipe/${encodeURIComponent(sub.domain)}`} className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 font-semibold border border-emerald-300/50 hover:bg-emerald-200/60 dark:hover:bg-emerald-900/40 transition-colors">
-                        抢注中 · {((sub.snipe.service_cents ?? 0) / 100).toFixed(2)} 元
+                        {t("dashboard.snipe_racing_badge", { sym: SNIPE_BALANCE_SYM, amount: ((sub.snipe.service_cents ?? 0) / 100).toFixed(2) })}
                       </Link>
                     )}
                     {sub.active && sub.snipe?.status === "blocked_balance" && (
                       <Link href={`/snipe/${encodeURIComponent(sub.domain)}`} className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 font-semibold border border-amber-300/50 hover:bg-amber-200/60 dark:hover:bg-amber-900/40 transition-colors">
-                        抢注余额不足
+                        {t("dashboard.snipe_insufficient")}
                       </Link>
                     )}
                     {isUrgent && (
@@ -620,7 +622,7 @@ export function SubscriptionsTab({
                   {sub.active && (
                     <Link
                       href={`/snipe/${encodeURIComponent(sub.domain)}`}
-                      title={sub.snipe?.status === "armed" ? "抢注详情" : "启用抢注预定"}
+                      title={sub.snipe?.status === "armed" ? t("dashboard.snipe_details") : t("dashboard.enable_snipe_preorder")}
                       className={cn(
                         "w-9 h-9 flex items-center justify-center rounded-lg transition-colors active:scale-[0.94] touch-manipulation",
                         sub.snipe?.status === "armed"
@@ -642,7 +644,7 @@ export function SubscriptionsTab({
                   {!sub.active && (
                     <button
                       onClick={() => setConfirmDelete(sub)}
-                      title="删除记录"
+                      title={t("dashboard.delete_record")}
                       className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 text-muted-foreground hover:text-red-500 transition-colors active:scale-[0.94] touch-manipulation"
                     >
                       <RiDeleteBinLine className="w-3.5 h-3.5" />
@@ -693,11 +695,11 @@ export function SubscriptionsTab({
                 <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-700/40">
                   <p className="text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-1 min-w-0">
                     <RiWalletLine className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">需充值 ¥{(((sub.snipe.service_cents ?? 0) - (sub.snipe.frozen_cents ?? 0)) / 100).toFixed(2)} 启动抢注</span>
+                    <span className="truncate">{t("dashboard.snipe_topup_hint", { sym: SNIPE_BALANCE_SYM, amount: (((sub.snipe.service_cents ?? 0) - (sub.snipe.frozen_cents ?? 0)) / 100).toFixed(2) })}</span>
                   </p>
                   <Link href="/payment/recharge" className="shrink-0">
                     <Button size="sm" className="h-7 rounded-lg px-2.5 text-[11px] bg-amber-500 hover:bg-amber-600 text-white gap-1">
-                      <RiWalletLine className="w-3 h-3" />去充值
+                      <RiWalletLine className="w-3 h-3" />{t("dashboard.snipe_topup_btn")}
                     </Button>
                   </Link>
                 </div>
@@ -719,7 +721,7 @@ export function SubscriptionsTab({
                 title={t("not_found.back_home")}
                 className="flex min-w-0 items-center justify-center gap-1 py-2.5 text-[11px] text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors active:scale-[0.97] touch-manipulation border-r border-border/30"
               >
-                <RiExternalLinkLine className="w-3.5 h-3.5 shrink-0" />查看
+                <RiExternalLinkLine className="w-3.5 h-3.5 shrink-0" />{t("dashboard.view")}
               </Link>
               {sub.active ? (
                 <button
@@ -743,7 +745,7 @@ export function SubscriptionsTab({
                   {cancelling === sub.id
                     ? <RiLoader4Line className="w-3.5 h-3.5 animate-spin shrink-0" />
                     : <RiDeleteBinLine className="w-3.5 h-3.5 shrink-0" />}
-                  删除记录
+                  {t("dashboard.delete_record")}
                 </button>
               )}
               {sub.active && (
@@ -753,7 +755,7 @@ export function SubscriptionsTab({
                     className="flex min-w-0 items-center justify-center gap-1 py-2.5 text-[11px] text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors active:scale-[0.97] touch-manipulation border-r border-border/30"
                   >
                     <RiShieldCheckLine className={cn("w-3.5 h-3.5 shrink-0", sub.snipe?.status === "armed" ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground/70")} />
-                    {sub.snipe?.status === "armed" ? "抢注详情" : "抢注预定"}
+                    {sub.snipe?.status === "armed" ? t("dashboard.snipe_details") : t("dashboard.snipe_preorder")}
                   </Link>
                   <button
                     type="button"
@@ -764,7 +766,7 @@ export function SubscriptionsTab({
                     {cancelling === sub.id
                       ? <RiLoader4Line className="w-3.5 h-3.5 animate-spin shrink-0" />
                       : <RiDeleteBinLine className="w-3.5 h-3.5 shrink-0" />}
-                    取消订阅
+                    {t("dashboard.cancel_sub")}
                   </button>
                 </div>
               )}
@@ -906,13 +908,13 @@ export function SubscriptionsTab({
       <Dialog open={!!confirmDelete} onOpenChange={(open) => { if (!open) setConfirmDelete(null); }}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>删除订阅记录？</DialogTitle>
+            <DialogTitle>{t("dashboard.delete_sub_title")}</DialogTitle>
             <DialogDescription>
-              将永久删除 <span className="font-mono font-semibold text-foreground">{confirmDelete?.domain}</span> 的订阅记录及提醒历史，且无法恢复。该操作不影响已完成的抢注记录。
+              {t("dashboard.delete_sub_desc", { domain: confirmDelete?.domain ?? "" })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" size="sm" className="rounded-xl" onClick={() => setConfirmDelete(null)}>取消</Button>
+            <Button variant="outline" size="sm" className="rounded-xl" onClick={() => setConfirmDelete(null)}>{t("common.cancel")}</Button>
             <Button
               variant="destructive"
               size="sm"
@@ -926,9 +928,9 @@ export function SubscriptionsTab({
               }}
             >
               {cancelling === confirmDelete?.id ? (
-                <><RiLoader4Line className="w-3.5 h-3.5 animate-spin" />删除中…</>
+                <><RiLoader4Line className="w-3.5 h-3.5 animate-spin" />{t("dashboard.delete_sub_deleting")}</>
               ) : (
-                "确认删除"
+                t("dashboard.delete_sub_confirm")
               )}
             </Button>
           </DialogFooter>

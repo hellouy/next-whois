@@ -3,6 +3,7 @@ import Head from "next/head";
 import * as BatchRunner from "@/lib/batch-runner";
 import { AdminLayout } from "@/components/admin-layout";
 import { useRouter } from "next/router";
+import Link from "next/link";
 import { PageTabs } from "@/components/page-tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -935,7 +936,7 @@ function FailuresTabInline() {
           </h2>
           <p className="text-xs text-muted-foreground mt-0.5">
             记录 WHOIS/RDAP 查询失败的后缀，选择对应后缀一键添加服务器来增强查询能力。完整统计请访问
-            <a href="/admin/tld-failures" className="ml-1 text-primary underline underline-offset-2">失败统计页</a>。
+            <Link href="/admin/tld-failures" className="ml-1 text-primary underline underline-offset-2">失败统计页</Link>。
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -2249,7 +2250,7 @@ export function TldRulesWorkspace({ embedded = false, initialTab = "cc", workspa
                 <RiLoader4Line className="w-5 h-5 animate-spin" />加载对比数据…
               </div>
             ) : !compareData ? (
-              <div className="text-center py-12 text-sm text-muted-foreground">点击"刷新对比"加载数据</div>
+              <div className="text-center py-12 text-sm text-muted-foreground">点击“刷新对比”加载数据</div>
             ) : (
               <div className="border rounded-xl overflow-hidden bg-card">
                 <div className="overflow-x-auto">
@@ -2472,7 +2473,7 @@ export function TldRulesWorkspace({ embedded = false, initialTab = "cc", workspa
                               <div className="space-y-3">
                                 <div className="flex items-center gap-2 text-xs font-medium text-blue-700 dark:text-blue-400">
                                   <RiEditLine className="w-3.5 h-3.5" />
-                                  手动编辑 .{r.tld} — 保存后此记录将被标记为"手动修改"，自动爬取将跳过
+                                  手动编辑 .{r.tld} — 保存后此记录将被标记为“手动修改”，自动爬取将跳过
                                   {r.manually_edited && (
                                     <span className="flex items-center gap-1 ml-2 text-amber-600">
                                       <RiLockLine className="w-3 h-3" />已受保护

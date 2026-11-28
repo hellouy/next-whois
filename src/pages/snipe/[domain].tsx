@@ -5,11 +5,14 @@ import { useRouter } from "next/router";
 import { useSession } from "next-auth/react";
 import { RiLoader4Line, RiShieldCheckLine } from "@remixicon/react";
 import { toast } from "sonner";
+import { useTranslation } from "@/lib/i18n";
 import { SnipeDetailPage, type SnipeTargetDetail } from "@/components/dashboard/SnipeDetailPage";
+import { snipeApiErrorMessage, SNIPE_BALANCE_SYM } from "@/components/dashboard/snipe-status";
 
 export default function SnipeDetailRoute() {
   const router = useRouter();
   const { status } = useSession();
+  const { t } = useTranslation();
   const encodedDomain = (router.query.domain as string) ?? "";
   const domain = decodeURIComponent(encodedDomain);
 
@@ -34,11 +37,11 @@ export default function SnipeDetailRoute() {
       setTarget(data.target);
       setBalanceCents(data.balanceCents ?? 0);
     } catch {
-      toast.error("加载抢注详情失败");
+      toast.error(t("snipe.page.load_failed"));
     } finally {
       setLoading(false);
     }
-  }, [domain, status]);
+  }, [domain, status, t]);
 
   useEffect(() => {
     void load();
@@ -54,24 +57,24 @@ export default function SnipeDetailRoute() {
     const data = await res.json().catch(() => ({}));
 
     if (res.status === 409 && data.code === "SNIPE_TAKEN") {
-      toast.error("该域名已被其他用户预定抢注");
-      setTarget(t => t ? { ...t, status: "failed", failReason: "已被其他用户预定抢注" } : t);
+      toast.error(t("snipe.error.taken"));
+      setTarget(prev => prev ? { ...prev, status: "failed", failReason: "taken_by_other" } : prev);
       return;
     }
     if (!res.ok) {
-      toast.error(data.error || "启用抢注失败，请稍后重试");
+      toast.error(snipeApiErrorMessage(data, t) || t("snipe.page.enable_failed_retry"));
       return;
     }
 
     const snipe = data.snipe ?? {};
     if (snipe.status === "blocked_balance") {
-      toast.warning(`余额不足，需充值 ¥${((snipe.neededCents ?? 0) / 100).toFixed(2)}`);
+      toast.warning(t("snipe.page.insufficient", { sym: SNIPE_BALANCE_SYM, amount: ((snipe.neededCents ?? 0) / 100).toFixed(2) }));
       setBalanceCents(snipe.balanceCents ?? 0);
     } else {
-      toast.success("抢注已启用，冻结完成");
+      toast.success(t("snipe.page.enabled"));
     }
     await load();
-  }, [domain, load]);
+  }, [domain, load, t]);
 
   const handleDisable = useCallback(async () => {
     if (!domain) return;
@@ -82,13 +85,15 @@ export default function SnipeDetailRoute() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      toast.error(data.error || "停用失败，请稍后重试");
+      toast.error(snipeApiErrorMessage(data, t) || t("snipe.page.disable_failed_retry"));
       return;
     }
     const released = data.snipe?.releasedCents ?? 0;
-    toast.success(released > 0 ? `已停用并解冻 ¥${(released / 100).toFixed(2)}` : "已停用抢注");
+    toast.success(released > 0
+      ? t("snipe.page.disabled_refund", { sym: SNIPE_BALANCE_SYM, amount: (released / 100).toFixed(2) })
+      : t("snipe.page.disabled"));
     await load();
-  }, [domain, load]);
+  }, [domain, load, t]);
 
   if (status === "loading") {
     return (
@@ -103,8 +108,8 @@ export default function SnipeDetailRoute() {
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center space-y-3">
           <RiShieldCheckLine className="w-8 h-8 mx-auto text-muted-foreground/60" />
-          <p className="text-sm text-muted-foreground">请先登录后查看抢注重心</p>
-          <Link href="/login" className="text-sm font-medium text-primary hover:underline">前往登录</Link>
+          <p className="text-sm text-muted-foreground">{t("snipe.page.login_required")}</p>
+          <Link href="/login" className="text-sm font-medium text-primary hover:underline">{t("snipe.page.login_cta")}</Link>
         </div>
       </div>
     );
@@ -112,7 +117,7 @@ export default function SnipeDetailRoute() {
 
   return (
     <>
-      <Head><title>{`${domain} · 抢注详情`}</title></Head>
+      <Head><title>{`${domain} · ${t("snipe.page.detail_title")}`}</title></Head>
       <div className="max-w-2xl mx-auto px-4 py-8">
         <SnipeDetailPage
           domain={domain}

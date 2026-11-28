@@ -79,6 +79,7 @@ export async function lookupNicPh(domain: string): Promise<NicPhResult> {
     .trim();
 
   let html: string;
+  let status = 0;
   try {
     const url = `${DOTPH_WHOIS}?search=${encodeURIComponent(cleanDomain)}`;
     const res = await fetch(url, {
@@ -92,12 +93,9 @@ export async function lookupNicPh(domain: string): Promise<NicPhResult> {
       },
       redirect: "follow",
     });
-    if (!res.ok) {
-      return {
-        success: false,
-        blocked: res.status === 403 || res.status === 429,
-        reason: `HTTP ${res.status}`,
-      };
+    status = res.status;
+    if (status === 403 || status === 429) {
+      return { success: false, blocked: true, reason: `HTTP ${status}` };
     }
     html = await res.text();
   } catch (err: unknown) {
@@ -136,7 +134,12 @@ export async function lookupNicPh(domain: string): Promise<NicPhResult> {
     return {
       success: false,
       blocked: false,
-      reason: alertText.length > 0 ? alertText : "Unexpected response from whois.dot.ph",
+      reason:
+        alertText.length > 0
+          ? alertText
+          : status !== 200
+            ? `Unexpected response from whois.dot.ph (HTTP ${status})`
+            : "Unexpected response from whois.dot.ph",
     };
   }
 

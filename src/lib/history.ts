@@ -107,5 +107,4 @@ export function removeHistory(query: string) {
 }
 
 // no-op: search history is recorded server-side silently via lookup.ts
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export async function syncLocalHistoryToServer(_userId: string): Promise<void> {}

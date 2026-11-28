@@ -243,7 +243,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         // enable — recompute service price server-side, then create + freeze.
         const quote = await snipeServicePrice(sub.domain);
         if (!quote || quote.serviceCents == null || quote.serviceCents <= 0) {
-          return res.status(502).json({ error: "无法获取注册报价，抢注暂不可用" });
+          return res.status(502).json({ error: "Registry quote unavailable", code: "QUOTE_UNAVAILABLE" });
         }
         const serviceCents = quote.serviceCents as number;
         const result = await withTransaction(async (tx) => {
@@ -284,10 +284,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(200).json({ ok: true, snipe: { status: "armed", serviceCents } });
       } catch (err) {
         if (err instanceof SnipeTakenError) {
-          return res.status(409).json({ error: "该域名已被其他用户预定抢注", code: "SNIPE_TAKEN" });
+          return res.status(409).json({ error: "Another user has already preordered snipe registration for this domain", code: "SNIPE_TAKEN" });
         }
         logger.error("[subscriptions] PATCH snipe_action error:", err instanceof Error ? err.message : String(err));
-        return res.status(500).json({ error: "抢注操作失败，请稍后重试" });
+        return res.status(500).json({ error: "Snipe action failed", code: "ACTION_FAILED" });
       }
     }
 
@@ -465,7 +465,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         );
         if (activeSnipe) {
           return res.status(409).json({
-            error: "该域名仍有进行中的抢注预定，请先在抢注中心停用后再删除订阅",
+            error: "This domain still has an active snipe preorder; disable it in the snipe center first",
+            code: "SNIPE_ACTIVE",
           });
         }
 
@@ -476,7 +477,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(200).json({ ok: true });
       } catch (err) {
         logger.error("[subscriptions] DELETE hard error:", err instanceof Error ? err.message : String(err));
-        return res.status(500).json({ error: "删除失败，请稍后重试" });
+        return res.status(500).json({ error: "Failed to delete subscription", code: "DELETE_FAILED" });
       }
     }
 
