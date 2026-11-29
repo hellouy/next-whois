@@ -327,30 +327,44 @@ export async function markOrderPaid(params: {
         order.plan_id ?? "payment",
       ]
     );
+  }).catch(e => {
+    logger.error("[markOrderPaid] grant transaction failed:", e);
+    throw e;
+  });
 
-    // Confirmation email — outside the DB transaction (SMTP must not hold a
-    // transaction open), but its failure never voids the payment.
+  // Confirmation email — sent only AFTER the grant transaction commits so a
+  // rollback can never deliver a false "payment succeeded" notice. Fired with
+  // `void` so SMTP latency never blocks the webhook response, and a failure
+  // never voids the already-granted payment.
+  try {
     const siteName = await getSiteLabel();
     const isTopUp = !grantsSubscription && balanceGrantCents > 0;
+    const emailData = await one<{ plan_name: string; amount: number; currency: string }>(
+      `SELECT plan_name, amount::float AS amount, currency FROM payment_orders WHERE id=$1`,
+      [params.orderId]
+    ).catch(() => null);
+    const nameRow = await one<{ name: string | null }>(
+      `SELECT name FROM users WHERE id=$1 OR email=$2 LIMIT 1`,
+      [order.user_id ?? "", order.user_email]
+    ).catch(() => null);
     void sendEmail({
       to: order.user_email,
       subject: isTopUp
         ? `支付成功 — 您的余额充值已到账 | ${siteName}`
         : `支付成功 — 您的会员订阅已开通 | ${siteName}`,
       html: paymentConfirmHtml({
-        name: userRow?.name ?? null,
+        name: nameRow?.name ?? null,
         email: order.user_email,
-        planName: paidOrder?.plan_name ?? "订阅套餐",
-        amount: paidOrder?.amount ?? 0,
-        currency: paidOrder?.currency ?? "CNY",
+        planName: emailData?.plan_name ?? "订阅套餐",
+        amount: emailData?.amount ?? 0,
+        currency: emailData?.currency ?? "CNY",
         orderId: params.orderId,
         siteName,
       }),
     }).catch(e => logger.error("[markOrderPaid] email error:", e));
-  }).catch(e => {
-    logger.error("[markOrderPaid] grant transaction failed:", e);
-    throw e;
-  });
+  } catch (e) {
+    logger.error("[markOrderPaid] email build error:", e);
+  }
 
   // User preorders stuck on blocked_balance: after this top-up lands, try to
   // complete their holds and arm them. Runs outside the grant transaction so a

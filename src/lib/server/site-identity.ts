@@ -59,13 +59,13 @@ export function matchesSiteIdentity(html: string, identity: SiteIdentity): Match
   $("a[href]").each((_i, el) => {
     const href = $(el).attr("href") || "";
     const norm = normalizeHref(href);
-    if (!norm) return;
+    if (!norm) return true;
 
     let u: URL;
     try {
       u = new URL(norm);
     } catch {
-      return;
+      return true;
     }
     const host = hostToken(u.hostname);
     if (host && hostname && host === hostname) {
@@ -79,6 +79,7 @@ export function matchesSiteIdentity(html: string, identity: SiteIdentity): Match
         hrefMatched.push(norm);
       }
     }
+    return true;
   });
   if (matchedReason) return { found: true, reason: matchedReason };
 

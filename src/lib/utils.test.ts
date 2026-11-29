@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cleanDomain, extractDomain } from "@/lib/utils";
+import { cleanDomain, extractDomain, sanitizeInput, stripUrlToHostname } from "@/lib/utils";
 
 describe("extractDomain", () => {
   // --- basic domains ---
@@ -722,5 +722,33 @@ describe("cleanDomain", () => {
 
   it("spaces around domain", () => {
     expect(cleanDomain("  example.com  ").trim()).toBe("example.com");
+  });
+});
+
+describe("stripPortFromHost (IPv6 safety)", () => {
+  it("strips plain host:port", () => {
+    expect(stripUrlToHostname("example.com:8080")).toBe("example.com");
+  });
+
+  it("strips protocol and path", () => {
+    expect(stripUrlToHostname("https://example.com:8080/path")).toBe("example.com");
+  });
+
+  it("preserves unbracketed IPv6", () => {
+    expect(stripUrlToHostname("2001:db8::1")).toBe("2001:db8::1");
+    expect(stripUrlToHostname("fe80::1")).toBe("fe80::1");
+  });
+
+  it("strips port from bracketed IPv6", () => {
+    expect(stripUrlToHostname("[2001:db8::1]:443")).toBe("2001:db8::1");
+  });
+
+  it("sanitizeInput preserves IPv6", () => {
+    expect(sanitizeInput("2001:db8::1")).toBe("2001:db8::1");
+    expect(sanitizeInput("fe80::1")).toBe("fe80::1");
+  });
+
+  it("sanitizeInput strips port from bracketed IPv6", () => {
+    expect(sanitizeInput("[2001:db8::1]:443")).toBe("2001:db8::1");
   });
 });

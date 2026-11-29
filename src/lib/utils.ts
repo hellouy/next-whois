@@ -141,15 +141,60 @@ export function extractDomain(url: string): string | null {
   }
 }
 
+/**
+ * Detect an IPv6 literal (unbracketed or bracketed). IPv6 contains multiple
+ * colons that must not be mistaken for scheme (`fe80:` vs `https:`) or port
+ * separators, so callers short-circuit to an untouched return.
+ */
+function looksLikeIpv6(s: string): boolean {
+  const t = s.replace(/^\[|\]$/g, "");
+  return t.includes("::") || /^[0-9a-fA-F]{1,4}(:[0-9a-fA-F]{1,4}){3,7}$/.test(t);
+}
+
+/**
+ * Strip a trailing `:port` from a host string without mangling IPv6 literals.
+ * Unbracketed IPv6 (e.g. `2001:db8::1`) contains multiple colons, so a bare
+ * `host:port` split is ambiguous; leave those untouched. Bracketed IPv6
+ * (`[2001:db8::1]:443`) is handled explicitly.
+ */
+function stripPortFromHost(s: string): string {
+  const lastColon = s.lastIndexOf(":");
+  if (lastColon < 0) return s;
+  if (s.startsWith("[")) {
+    const close = s.indexOf("]");
+    if (close !== -1) {
+      return /^:\d+$/.test(s.substring(close + 1))
+        ? s.substring(0, close + 1)
+        : s;
+    }
+  }
+  const host = s.substring(0, lastColon);
+  const port = s.substring(lastColon + 1);
+  if ((host.match(/:/g) || []).length > 0) return s;
+  return /^\d+$/.test(port) ? host : s;
+}
+
 export function stripUrlToHostname(input: string): string {
   let s = input.trim();
+  // IPv6 literals must bypass protocol/port/auth stripping entirely.
+  if (looksLikeIpv6(s.replace(/^\[|\]$/g, ""))) {
+    const open = s.indexOf("[");
+    const close = s.indexOf("]");
+    if (open === 0 && close !== -1) return s.slice(open + 1, close);
+    return s;
+  }
   // Strip full protocol (scheme://) first
   const hadFullProtocol = /^[a-zA-Z][a-zA-Z0-9+\-.]*:\/\//.test(s);
   s = s.replace(/^[a-zA-Z][a-zA-Z0-9+\-.]*:\/\//i, "");
   // Only strip partial protocol artifacts ("https:/" or "https:") when the full
-  // "scheme://" form was NOT present — avoids eating "host:" in "host:port"
+  // "scheme://" form was NOT present. A bare "host:port" (e.g. example.com:8080)
+  // must be preserved — the colon there is a port separator, not a scheme, so
+  // only strip when what follows the colon is not purely a port number.
   if (!hadFullProtocol) {
-    s = s.replace(/^[a-zA-Z][a-zA-Z0-9+\-.]*:\/?/i, "");
+    const partial = s.match(/^([a-zA-Z][a-zA-Z0-9+\-.]*):(\/?)(.*)$/);
+    if (partial && !/^\d+$/.test(partial[3])) {
+      s = s.replace(/^[a-zA-Z][a-zA-Z0-9+\-.]*:\/?/i, "");
+    }
   }
   // Strip any leading slashes remaining
   s = s.replace(/^\/+/, "");
@@ -159,10 +204,7 @@ export function stripUrlToHostname(input: string): string {
   if (qIdx !== -1) s = s.substring(0, qIdx);
   const atIdx = s.indexOf("@");
   if (atIdx !== -1) s = s.substring(atIdx + 1);
-  const lastColon = s.lastIndexOf(":");
-  if (lastColon > 0 && s.indexOf(".", lastColon) === -1) {
-    s = s.substring(0, lastColon);
-  }
+  s = stripPortFromHost(s);
   return s;
 }
 
@@ -175,21 +217,31 @@ export function sanitizeInput(raw: string): string {
   let s = raw.trim();
   // 0. Remove all whitespace (e.g. "x .com" → "x.com", "https:// x.com" → "https://x.com")
   s = s.replace(/\s+/g, "");
+  // IPv6 literals must bypass protocol/port/auth stripping entirely.
+  if (looksLikeIpv6(s.replace(/^\[|\]$/g, ""))) {
+    const open = s.indexOf("[");
+    const close = s.indexOf("]");
+    if (open === 0 && close !== -1) return s.slice(open + 1, close);
+    return s;
+  }
   // 1. Strip full protocol (https://, http://, ftp://, //, …)
   s = s.replace(/^[a-zA-Z][a-zA-Z0-9+\-.]*:\/\//i, "");
   s = s.replace(/^\/\//, "");
-  // 2. Strip partial protocol artifacts left by single-slash URLs (https:/X)
-  s = s.replace(/^[a-zA-Z][a-zA-Z0-9+\-.]*:\/?/i, "");
+  // 2. Strip partial protocol artifacts left by single-slash URLs (https:/X),
+  //    but never eat a bare "host:port" (colon followed by digits only).
+  {
+    const partial = s.match(/^([a-zA-Z][a-zA-Z0-9+\-.]*):(\/?)(.*)$/);
+    if (partial && !/^\d+$/.test(partial[3])) {
+      s = s.replace(/^[a-zA-Z][a-zA-Z0-9+\-.]*:\/?/i, "");
+    }
+  }
   // 3. Strip leading slashes
   s = s.replace(/^\/+/, "");
   // 4. Truncate at first path / query / fragment separator
   const sepIdx = s.search(/[/?#]/);
   if (sepIdx !== -1) s = s.substring(0, sepIdx);
-  // 5. Strip port number (e.g. example.com:8080)
-  const colonIdx = s.lastIndexOf(":");
-  if (colonIdx > 0 && /^\d+$/.test(s.substring(colonIdx + 1))) {
-    s = s.substring(0, colonIdx);
-  }
+  // 5. Strip port number (e.g. example.com:8080, [2001:db8::1]:443)
+  s = stripPortFromHost(s);
   // 6. Strip auth prefix (user:pass@host → host)
   const atIdx = s.indexOf("@");
   if (atIdx !== -1 && atIdx < s.length - 1) s = s.substring(atIdx + 1);

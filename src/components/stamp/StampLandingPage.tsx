@@ -63,7 +63,8 @@ export function StampLandingPage() {
   async function deleteStamp(id: string) {
     setDeletingId(id);
     try {
-      await fetch(`/api/user/stamps?id=${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/user/stamps?id=${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setMyStamps(prev => prev.filter(s => s.id !== id));
       toast.success(sl("delete_success"));
     } catch {

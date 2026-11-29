@@ -14,7 +14,7 @@ Created: 2026-09-06
 - [x] **T7 全量调度**: main() 支持 IANA 根区全量清单、断点续传、SIGTERM/SIGINT 优雅结束（沿用既有）
 - [x] **T8 单元测试**: `lifecycle-parse.mjs` 抽取纯函数 + `multichannel-parse.test.ts`（217 例全绿）
 - [x] **T9 冒烟验证**: `--tld de`(registry+wiki high) / `--tld com`(registry+icann+wiki) / `--tld tf`(registry+wiki high) 均多渠道落库成功
-- [ ] **T10 提交推送**: 代码、specs、tasklist 提交并推送
+- [x] **T10 提交推送**: 代码、specs、tasklist 提交并推送
 
 ## 待办（全量跑）
 

@@ -5,6 +5,7 @@ import { getSetting } from "@/lib/server/site-settings-server";
 async function testBark(url: string, title: string, body: string): Promise<string> {
   const res = await fetch(`${url.replace(/\/$/, "")}/${encodeURIComponent(title)}/${encodeURIComponent(body)}`, {
     method: "GET",
+    signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return "Bark 推送成功";
@@ -15,6 +16,7 @@ async function testTelegram(token: string, chatId: string, text: string): Promis
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ chat_id: chatId, text }),
+    signal: AbortSignal.timeout(10_000),
   });
   const data = await res.json();
   if (!data.ok) throw new Error(data.description || "发送失败");
@@ -26,6 +28,7 @@ async function testWebhook(url: string, method: string, payload: object): Promis
     method: method || "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return `Webhook 调用成功 (${method || "POST"} ${res.status})`;

@@ -4,6 +4,7 @@
 
 import ocsp from "ocsp";
 import crypto from "crypto";
+import { safeFetchWithRedirectGuard } from "@/lib/ssrf-guard";
 
 const OCSP_TIMEOUT_MS = 4000;
 
@@ -33,7 +34,7 @@ export async function checkOcsp(certRaw: ArrayBuffer | Buffer, issuerRaw: ArrayB
   }
   try {
     const req = ocsp.request.generate(Buffer.from(certRaw as any), Buffer.from(issuerRaw as any));
-    const res = await fetch(responder, {
+    const res = await safeFetchWithRedirectGuard(responder, {
       method: "POST",
       headers: { "Content-Type": "application/ocsp-request" },
       body: Buffer.from(req.data),

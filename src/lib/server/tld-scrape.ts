@@ -176,6 +176,7 @@ function extractRegistryUrlFromHtml(html: string): string | null {
         return false;
       }
     }
+    return true;
   });
 
   if (found) return found;
@@ -233,18 +234,19 @@ function extractLifecycleLinks(html: string, baseUrl: string): string[] {
   $("a[href]").each((_, el) => {
     const href = $(el).attr("href") ?? "";
     const text = $(el).text().trim();
-    if (!hasLifecycleLinkKeyword(href, text)) return;
+    if (!hasLifecycleLinkKeyword(href, text)) return true;
 
     let abs: string;
     try {
       abs = new URL(href, baseUrl).href;
-    } catch { return; }
+    } catch { return true; }
 
-    if (!abs.startsWith(base)) return;
-    if (seen.has(abs)) return;
+    if (!abs.startsWith(base)) return true;
+    if (seen.has(abs)) return true;
     seen.add(abs);
     links.push(abs);
     if (links.length >= 20) return false;
+    return true;
   });
 
   return links;

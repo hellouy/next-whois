@@ -151,8 +151,8 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Standard page routes (excludes _next/static, _next/image, api, assets)
-    "/((?!_next/static|_next/image|api|favicon.ico|icons|images|.*\\..*).*)",
+    // Standard page routes (excludes _next/static, _next/image, _next/data, api, assets)
+    "/((?!_next/static|_next/image|_next/data|api|favicon.ico|icons|images|.*\\..*).*)",
     // Dev-only: intercept webpack HMR hot-update manifests so stale hashes
     // don't cause 404 → infinite full-reload loops.
     "/_next/static/webpack/(.*)",

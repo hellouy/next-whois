@@ -1,6 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from "next";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/pages/api/auth/[...nextauth]";
+import { requireAdmin } from "@/lib/admin";
 import { getDbReady } from "@/lib/db";
 
 export type QueryLogRow = {
@@ -40,9 +39,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  const session = await getServerSession(req, res, authOptions).catch(() => null);
-  const isAdmin = !!(session?.user as any)?.isAdmin;
-  if (!isAdmin) return res.status(403).json({ error: "Forbidden" });
+  const session = await requireAdmin(req, res);
+  if (!session) return;
 
   const db = await getDbReady().catch(() => null);
   if (!db) return res.status(503).json({ error: "Database unavailable" });

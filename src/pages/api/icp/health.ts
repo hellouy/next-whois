@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getRedisValue, setRedisValue } from "@/lib/server/redis";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export const config = { maxDuration: 12 };
 
@@ -20,6 +21,9 @@ export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse<IcpHealthResponse>,
 ) {
+  const { ok: allowed } = await checkRateLimit(getClientIp(req), 30, 60_000);
+  if (!allowed) return res.status(429).end();
+
   res.setHeader("Cache-Control", "no-store");
   const refresh = req.query.refresh === "1";
 

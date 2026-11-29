@@ -8,6 +8,14 @@ import { createLogger } from "@/lib/logger";
 
 const logger = createLogger("api/user/contact");
 
+// Escape user-controlled values before interpolating into HTML email so a
+// crafted message/name cannot inject markup into the admin's mail client.
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" } as Record<string, string>)[c]!,
+  );
+}
+
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") return res.status(405).end();
 
@@ -34,6 +42,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const siteName  = await getSiteLabel().catch(() => "WHOIS");
   const isMember  = !!(session.user as any)?.subscriptionAccess;
 
+  const esc = escapeHtml;
+  const safeUser   = esc(userName);
+  const safeEmail  = esc(userEmail);
+  const safeSite   = esc(siteName);
+  const safeMsg    = esc(message.trim().slice(0, 500));
+
   const CATEGORY_COLORS: Record<string, string> = {
     "支付问题": "#0ea5e9",
     "会员问题": "#8b5cf6",
@@ -44,16 +58,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const html = `
     <div style="font-family:system-ui,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#1a1a1a">
-      <h2 style="font-size:18px;font-weight:700;margin-bottom:4px">📩 新客服消息 · ${siteName}</h2>
+      <h2 style="font-size:18px;font-weight:700;margin-bottom:4px">📩 新客服消息 · ${safeSite}</h2>
       <p style="font-size:13px;color:#6b7280;margin-bottom:20px">来自用户中心联系客服表单</p>
       <table style="width:100%;border-collapse:collapse;margin-bottom:20px">
         <tr>
           <td style="padding:8px 12px;background:#f9fafb;border:1px solid #e5e7eb;width:100px;font-size:12px;font-weight:600;color:#374151">用户</td>
-          <td style="padding:8px 12px;border:1px solid #e5e7eb;font-size:13px">${userName}</td>
+          <td style="padding:8px 12px;border:1px solid #e5e7eb;font-size:13px">${safeUser}</td>
         </tr>
         <tr>
           <td style="padding:8px 12px;background:#f9fafb;border:1px solid #e5e7eb;font-size:12px;font-weight:600;color:#374151">邮箱</td>
-          <td style="padding:8px 12px;border:1px solid #e5e7eb;font-size:13px"><a href="mailto:${userEmail}">${userEmail}</a></td>
+          <td style="padding:8px 12px;border:1px solid #e5e7eb;font-size:13px"><a href="mailto:${safeEmail}">${safeEmail}</a></td>
         </tr>
         <tr>
           <td style="padding:8px 12px;background:#f9fafb;border:1px solid #e5e7eb;font-size:12px;font-weight:600;color:#374151">身份</td>
@@ -67,7 +81,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         </tr>
         <tr>
           <td style="padding:8px 12px;background:#f9fafb;border:1px solid #e5e7eb;font-size:12px;font-weight:600;color:#374151;vertical-align:top">内容</td>
-          <td style="padding:8px 12px;border:1px solid #e5e7eb;font-size:13px;line-height:1.6;white-space:pre-wrap">${message.trim().slice(0, 500)}</td>
+          <td style="padding:8px 12px;border:1px solid #e5e7eb;font-size:13px;line-height:1.6;white-space:pre-wrap">${safeMsg}</td>
         </tr>
       </table>
       <p style="font-size:11px;color:#9ca3af">请直接回复此邮件即可联系用户 · ${new Date().toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}</p>
@@ -77,7 +91,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   try {
     await sendEmail({
       to: ADMIN_EMAIL,
-      subject: `[客服·${safeCategory}] ${userName} · ${siteName}`,
+      subject: `[客服·${safeCategory}] ${safeUser} · ${safeSite}`,
       html,
     });
     return res.status(200).json({ ok: true });

@@ -1,4 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from "next";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 const TIANHU_BASE = "https://api.tian.hu";
 const TIMEOUT_MS = 10000;
@@ -20,6 +21,9 @@ export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse,
 ) {
+  const { ok: allowed } = await checkRateLimit(getClientIp(req), 20, 60_000);
+  if (!allowed) return res.status(429).json({ error: "Too many requests" });
+
   const { domain } = req.query;
   if (!domain || typeof domain !== "string") {
     return res.status(400).json({ error: "missing domain" });

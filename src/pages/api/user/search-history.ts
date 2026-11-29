@@ -107,7 +107,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         const tier = computeValueTier(clean, rec.queryType ?? "domain", rec.regStatus ?? null);
         await run("DELETE FROM search_history WHERE user_id = $1 AND LOWER(query) = LOWER($2)", [userId, clean]);
         const id = randomBytes(8).toString("hex");
-        const createdAt = rec.timestamp ? new Date(rec.timestamp).toISOString() : new Date().toISOString();
+        const ts = rec.timestamp ? new Date(rec.timestamp) : new Date();
+        const createdAt = isNaN(ts.getTime()) ? new Date().toISOString() : ts.toISOString();
         await run(
           `INSERT INTO search_history
              (id, user_id, query, query_type, reg_status, expiration_date, remaining_days, value_tier, created_at)
@@ -133,7 +134,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const tier = computeValueTier(clean, qt, rs);
 
     if (rs === "unregistered") {
-      maybeSendHighValueAlert(clean, qt, rs, userEmail).catch(() => {});
+      try {
+        await maybeSendHighValueAlert(clean, qt, rs, userEmail);
+      } catch {
+        // Best-effort alert — never fail the insert because of it.
+      }
     }
 
     await run("DELETE FROM search_history WHERE user_id = $1 AND LOWER(query) = LOWER($2)", [userId, clean]);

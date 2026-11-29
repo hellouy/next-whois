@@ -5,6 +5,7 @@ import { many, isDbReady } from "@/lib/db-query";
 import { computeLifecycle, formatDropTime, getTldLifecycle } from "@/lib/lifecycle";
 import { loadLifecycleOverrides } from "@/lib/server/lifecycle-overrides";
 import { getSetting } from "@/lib/server/site-settings-server";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createLogger } from "@/lib/logger";
 import type {
   DateType,
@@ -74,6 +75,8 @@ function toLead(row: LeadRow): DropLeadView {
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "GET") return res.status(405).end();
+  const { ok: allowed } = await checkRateLimit(getClientIp(req), 60, 60_000);
+  if (!allowed) return res.status(429).json({ error: "Too many requests" });
   if (!(await isDbReady())) return res.status(503).json({ error: "Service temporarily unavailable" });
 
   const days = Math.min(Math.max(parseInt(String(req.query.days ?? "30"), 10) || 30, 1), 90);

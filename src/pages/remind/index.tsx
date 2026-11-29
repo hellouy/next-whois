@@ -734,7 +734,8 @@ export default function RemindPage() {
   async function cancelSub(id: string) {
     setCancelling(id);
     try {
-      await fetch(`/api/user/subscriptions?id=${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/user/subscriptions?id=${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setSubscriptions(prev => prev.map(s => s.id === id ? { ...s, active: false } : s));
       toast.success(t("remind.cancel_sub_success"));
     } catch {

@@ -126,7 +126,7 @@ export default function AdminChangelogPage() {
 
   async function handleSave() {
     if (!editing) return;
-    if (!form.zh.trim()) return toast.error("内容不能为空");
+    if (!form.zh.trim()) { toast.error("内容不能为空"); return; }
     setSaving(true);
     try {
       const res = await fetch(`/api/admin/changelog?id=${editing.id}`, {

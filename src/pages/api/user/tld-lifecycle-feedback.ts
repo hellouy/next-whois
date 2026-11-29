@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { randomBytes } from "crypto";
 import { run, isDbReady } from "@/lib/db-query";
 import { createLogger } from "@/lib/logger";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 const logger = createLogger("api/user/tld-lifecycle-feedback");
 
@@ -34,6 +35,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (req.method !== "POST") return res.status(405).end();
   if (!(await isDbReady())) return res.status(503).json({ error: "Service temporarily unavailable" });
 
+  const { ok: allowed } = await checkRateLimit(getClientIp(req), 5, 60_000);
+  if (!allowed) return res.status(429).json({ error: "Too many requests" });
+
   const {
     tld,
     current_grace, current_redemption, current_pending_delete,
@@ -41,8 +45,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     source_url, notes, submitter_email,
   } = req.body;
 
-  if (!tld || typeof tld !== "string") {
-    return res.status(400).json({ error: "TLD is required" });
+  const cleanTld = String(tld || "").toLowerCase().trim();
+  if (!cleanTld || cleanTld.length > 20 || !/^[a-z0-9-]+$/.test(cleanTld)) {
+    return res.status(400).json({ error: "Invalid TLD" });
   }
 
   const sg = Number(suggested_grace);
@@ -51,6 +56,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   if (isNaN(sg) || sg < 0 || isNaN(sr) || sr < 0 || isNaN(sp) || sp < 0) {
     return res.status(400).json({ error: "Suggested days must be non-negative integers" });
+  }
+
+  const cg = current_grace == null ? null : Number(current_grace);
+  const cr = current_redemption == null ? null : Number(current_redemption);
+  const cp = current_pending_delete == null ? null : Number(current_pending_delete);
+  if ([cg, cr, cp].some((v) => v !== null && (isNaN(v) || v < 0))) {
+    return res.status(400).json({ error: "Current days must be non-negative integers or empty" });
   }
 
   if (submitter_email && typeof submitter_email === "string" && !submitter_email.includes("@")) {
@@ -67,8 +79,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           source_url, notes, submitter_email)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
       [
-        id, tld.toLowerCase().trim(),
-        current_grace ?? null, current_redemption ?? null, current_pending_delete ?? null,
+        id, cleanTld,
+        cg, cr, cp,
         sg, sr, sp,
         source_url || null, notes || null, submitter_email || null,
       ],

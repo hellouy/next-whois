@@ -96,7 +96,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     : DEFAULT_THRESHOLDS;
 
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (!emailRegex.test(email)) return res.status(400).json({ error: "Invalid email format" });
+  if (!emailRegex.test(String(email))) return res.status(400).json({ error: "Invalid email format" });
+  // Normalise email to lowercase so "Foo@Bar.com" and "foo@bar.com" are treated
+  // as the same subscription (prevents duplicate reminders bypassing the limit).
+  const cleanEmail = String(email).trim().toLowerCase();
 
   if (!(await isDbReady())) return res.status(500).json({ error: "Database unavailable" });
 
@@ -136,13 +139,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!isMember) {
     const countRow = await one<{ count: string }>(
       "SELECT COUNT(*) as count FROM reminders WHERE email = $1 AND active = true",
-      [String(email).trim()],
+      [cleanEmail],
     ).catch(() => null);
     const activeCount = parseInt(countRow?.count ?? "0", 10);
     // Allow updating existing subscription without counting toward limit
     const existing = await one<{ id: string }>(
       "SELECT id FROM reminders WHERE domain = $1 AND email = $2",
-      [cleanDomain, String(email).trim()],
+      [cleanDomain, cleanEmail],
     ).catch(() => null);
     if (!existing && activeCount >= FREE_TIER_LIMIT) {
       return res.status(403).json({
@@ -153,7 +156,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       });
     }
   }
-  const cleanEmail   = String(email).trim();
   const userExpDate  = expirationDate ? String(expirationDate) : null;
   const cancelToken  = randomBytes(20).toString("hex");
   const id           = randomBytes(8).toString("hex");

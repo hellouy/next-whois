@@ -535,11 +535,29 @@ export async function lookupViaThirdPartyApi(
   domain: string,
   source: ThirdPartyApiSource,
 ): Promise<WhoisResult> {
-  if (source === "tianhu")  return lookupViaTianhu(domain);
-  if (source === "yisi")    return lookupViaYisi(domain);
-  if (source === "ph_web")  return lookupViaPhWeb(domain);
-  if (source === "tt_web")  return lookupViaTtWeb(domain);
-  if (source === "gm_web")  return lookupViaGmWeb(domain);
-  if (source === "bb_web")  return lookupViaBbWeb(domain);
-  return { status: false, time: 0, error: `未知 API 源: ${source}` };
+  try {
+    if (source === "tianhu")  return await lookupViaTianhu(domain);
+    if (source === "yisi")    return await lookupViaYisi(domain);
+    if (source === "ph_web")  return await lookupViaPhWeb(domain);
+    if (source === "tt_web")  return await lookupViaTtWeb(domain);
+    if (source === "gm_web")  return await lookupViaGmWeb(domain);
+    if (source === "bb_web")  return await lookupViaBbWeb(domain);
+    return { status: false, time: 0, error: `未知 API 源: ${source}` };
+  } catch (e) {
+    // Any adapter rejection (network error, invalid JSON, unexpected throw)
+    // must be a normal failed result, never a 500 from the lookup flow.
+    const msg = (e as Error)?.message ?? "unknown";
+    // Map internal source keys to the canonical source label used by WhoisResult
+    // (e.g. ph_web → whois.ph), matching the success paths above.
+    const SOURCE_LABEL = {
+      tianhu: "tian.hu",
+      yisi: "YISI.YUN",
+      ph_web: "whois.ph",
+      tt_web: "whois.nic.tt",
+      gm_web: "whois.nic.gm",
+      bb_web: "whois.telecoms.gov.bb",
+    } as const;
+    const label = SOURCE_LABEL[source];
+    return { status: false, time: 0, error: `API 调用失败: ${msg}`, source: label };
+  }
 }

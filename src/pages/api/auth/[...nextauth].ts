@@ -193,11 +193,12 @@ export const authOptions: NextAuthOptions = {
         // reflects the correct admin email even if the env var differs from DB.
         token.isAdmin = await isAdminEmail(user.email).catch(() => false);
         const rememberMe = (user as any).rememberMe !== false;
-        if (!rememberMe) {
-          // Session-only: expire in 24h
-          token.exp = Math.floor(Date.now() / 1000) + 24 * 60 * 60;
-        }
-        // Default NextAuth maxAge (30 days) applies when rememberMe=true
+        // next-auth v4's JWT encode always overwrites exp with `now + maxAge`
+        // (30d default), so a per-token `token.exp` is silently ignored. The
+        // 24h session-only window is instead enforced in the session callback
+        // via an explicit remember flag + login timestamp.
+        token.rememberMe = rememberMe;
+        token.loginAt = Math.floor(Date.now() / 1000);
       }
 
       if (trigger === "update") {
@@ -240,16 +241,28 @@ export const authOptions: NextAuthOptions = {
         // matches the DB, so the session is dropped and the client is logged out.
         if (token.id) {
           try {
-            const row = await one<{ session_version: number }>(
-              "SELECT session_version FROM users WHERE id = $1",
+            const row = await one<{ session_version: number; disabled: boolean; email: string }>(
+              "SELECT session_version, disabled, email FROM users WHERE id = $1",
               [token.id],
             );
-            if (row && Number(row.session_version) !== Number(token.sessionVersion ?? 0)) {
+            if (row && (Number(row.session_version) !== Number(token.sessionVersion ?? 0) || row.disabled)) {
               return {} as any;
             }
             if (!row) return {} as any;
+            // Refresh the admin flag on every session read so an admin who is
+            // demoted (ADMIN_EMAIL / site admin_email changed) loses access
+            // immediately instead of at the next login.
+            (token as any).isAdmin = await isAdminEmail(row.email).catch(() => (token as any).isAdmin);
           } catch {
             // DB unavailable: keep the existing session (fail-safe, do not kick users).
+          }
+        }
+        // Enforce the 24h cap for session-only logins (rememberMe=false). The
+        // cookie maxAge is fixed (30d), so the expiry is applied here on read.
+        if ((token as any).rememberMe === false && (token as any).loginAt) {
+          const loginAt = Number((token as any).loginAt);
+          if (Number.isFinite(loginAt) && Date.now() / 1000 - loginAt > 24 * 60 * 60) {
+            return {} as any;
           }
         }
         (session.user as any).id = token.id as string;

@@ -1,12 +1,16 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { many, isDbReady } from "@/lib/db-query";
 import { getStampCache, setStampCache, STAMP_CACHE_TTL } from "@/lib/stamp-cache";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createLogger } from "@/lib/logger";
 
 const logger = createLogger("api/stamp/check");
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "GET") return res.status(405).end();
+
+  const { ok: allowed } = await checkRateLimit(getClientIp(req), 60, 60_000);
+  if (!allowed) return res.status(429).json({ error: "Too many requests" });
 
   const domain = String(req.query.domain || "").toLowerCase().trim();
   if (!domain) return res.status(400).json({ error: "Missing domain" });

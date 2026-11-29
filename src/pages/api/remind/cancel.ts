@@ -1,10 +1,17 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { one, run, isDbReady } from "@/lib/db-query";
 import { createLogger } from "@/lib/logger";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 const logger = createLogger("api/remind/cancel");
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  // Cancellation is driven by a GET link from the subscription email.
+  if (req.method !== "GET") return res.status(405).end();
+
+  const { ok: allowed } = await checkRateLimit(getClientIp(req), 10, 60_000);
+  if (!allowed) return res.status(429).json({ error: "Too many requests" });
+
   const token = String(req.query.token || "").trim();
   if (!token) return res.status(400).json({ error: "Missing token" });
 

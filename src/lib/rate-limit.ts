@@ -128,7 +128,7 @@ export async function checkRateLimit(
  * Shared by every rate-limited endpoint.
  */
 export function getClientIp(req: import("next").NextApiRequest): string {
-  const forwarded = req.headers["x-forwarded-for"];
+  const forwarded = req.headers?.["x-forwarded-for"];
   if (typeof forwarded === "string") {
     return forwarded.split(",")[0].trim();
   }

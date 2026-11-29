@@ -126,7 +126,7 @@ export interface ProbeSummary {
   dryRun: boolean;
 }
 
-const ACTIVE_STATUSES = ["watching", "armed", "blocked_balance"];
+const ACTIVE_STATUSES = ["watching", "armed", "blocked_balance", "sniping"];
 
 // ── Small helpers ────────────────────────────────────────────────────────────
 
@@ -135,10 +135,15 @@ function sleep(ms: number): Promise<void> {
 }
 
 async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
-  return Promise.race([
-    p,
-    new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)),
-  ]);
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      p,
+      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), ms); }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 const toDate = (v: string | null | undefined): string | null => {
@@ -522,7 +527,7 @@ async function alertStaleTargets(): Promise<void> {
   const cutoff = new Date(Date.now() - STALE_ETA_PAST_DAYS * 86_400_000).toISOString().slice(0, 10);
   const stale = await many<SnipeTargetRow>(
     `SELECT * FROM snipe_targets
-     WHERE status IN ('armed','blocked_balance')
+     WHERE status IN ('armed','blocked_balance','sniping')
        AND drop_eta IS NOT NULL
        AND drop_eta < $1
        AND (stale_alerted_at IS NULL OR stale_alerted_at < NOW() - make_interval(secs => $2))
@@ -846,10 +851,13 @@ async function probeTarget(t: SnipeTargetRow): Promise<TargetOutcome> {
     }
   }
 
-  // 4. CAS: armed → sniping. Only one process may pass this gate.
+  // 4. CAS: armed → sniping. Only one process may pass this gate. The `sniping`
+  //    branch lets a subsequent run reclaim a row a crashed run left mid-snipe
+  //    (claimTarget's probe_lock_at already guarantees single-flight), while the
+  //    netimDomainCheck above re-validates availability before any create.
   const claimed = await one<SnipeTargetRow>(
     `UPDATE snipe_targets SET status = 'sniping', updated_at = NOW()
-     WHERE id = $1 AND status = 'armed' RETURNING *`,
+     WHERE id = $1 AND status IN ('armed','sniping') RETURNING *`,
     [t.id],
   );
   if (!claimed) {
@@ -858,7 +866,19 @@ async function probeTarget(t: SnipeTargetRow): Promise<TargetOutcome> {
   }
 
   // 5. Snapshot registrar defaults (no credentials) for the audit trail.
-  const snapshot = await defaultsSnapshot();
+  //    A failure here must not leave the row stuck in 'sniping' — restore it.
+  let snapshot: Awaited<ReturnType<typeof defaultsSnapshot>>;
+  try {
+    snapshot = await defaultsSnapshot();
+  } catch (e) {
+    const msg = (e as Error)?.message ?? "unknown";
+    await run(
+      `UPDATE snipe_targets SET status = 'armed', fail_reason = $2, updated_at = NOW() WHERE id = $1 AND status = 'sniping'`,
+      [t.id, `sniping_abort: ${msg}`],
+    ).catch(() => {});
+    logger.warn(`[snipe] ${t.domain}: defaultsSnapshot failed (${msg}), restored to armed`);
+    throw e;
+  }
 
   if (isDryRun()) {
     await recordAttempt({
@@ -877,59 +897,71 @@ async function probeTarget(t: SnipeTargetRow): Promise<TargetOutcome> {
     return "dry_run";
   }
 
-  // 6. Create with transient-failure backoff.
-  let createResult: Awaited<ReturnType<typeof netimDomainCreate>> = null;
-  for (let attempt = 0; attempt <= CREATE_RETRY_BACKOFFS_MS.length; attempt++) {
-    createResult = await netimDomainCreate(t.domain, 1);
-    if (!createResult) break; // total network failure → treated as transient
-    if (createResult.ok) break;
-    if (createResult.transient && attempt < CREATE_RETRY_BACKOFFS_MS.length) {
-      await sleep(CREATE_RETRY_BACKOFFS_MS[attempt]);
-      continue;
+  // 6-7. Create with transient-failure backoff, then settle the outcome.
+  //    Any unexpected throw (DB / network) here must not leave the row stuck
+  //    in 'sniping' — restore it to 'armed' so the next probe retries.
+  try {
+    let createResult: Awaited<ReturnType<typeof netimDomainCreate>> = null;
+    for (let attempt = 0; attempt <= CREATE_RETRY_BACKOFFS_MS.length; attempt++) {
+      createResult = await netimDomainCreate(t.domain, 1);
+      if (!createResult) break; // total network failure → treated as transient
+      if (createResult.ok) break;
+      if (createResult.transient && attempt < CREATE_RETRY_BACKOFFS_MS.length) {
+        await sleep(CREATE_RETRY_BACKOFFS_MS[attempt]);
+        continue;
+      }
+      break;
     }
-    break;
-  }
 
-  // 7. Settle outcome.
-  if (!createResult || (!createResult.ok && createResult.transient)) {
-    const reason = createResult?.reason ?? "network/timeout";
-    await recordAttempt({
-      targetId: t.id,
-      checkAvailable: true,
-      paramsSnapshot: snapshot,
-      netimResponse: reason,
-      outcome: "failed_transient",
-      price: livePrice,
-    });
+    // 7. Settle outcome.
+    if (!createResult || (!createResult.ok && createResult.transient)) {
+      const reason = createResult?.reason ?? "network/timeout";
+      await recordAttempt({
+        targetId: t.id,
+        checkAvailable: true,
+        paramsSnapshot: snapshot,
+        netimResponse: reason,
+        outcome: "failed_transient",
+        price: livePrice,
+      });
+      await run(
+        `UPDATE snipe_targets SET status = 'armed', fail_reason = $2, updated_at = NOW() WHERE id = $1`,
+        [t.id, `transient: ${reason}`],
+      );
+      logger.warn(`[snipe] ${t.domain}: transient create failure (${reason}), back to armed`);
+      return "failed_transient";
+    }
+
+    if (!createResult.ok) {
+      await recordAttempt({
+        targetId: t.id,
+        checkAvailable: true,
+        paramsSnapshot: snapshot,
+        netimResponse: createResult.reason ?? "refused",
+        outcome: "failed_permanent",
+        price: livePrice,
+      });
+      await run(
+        `UPDATE snipe_targets SET status = 'failed', fail_reason = $2, updated_at = NOW() WHERE id = $1`,
+        [t.id, createResult.reason ?? "refused"],
+      );
+      await notifyFailed(t, createResult.reason ?? "refused", "failed_permanent");
+      // User target: failed permanently, release the hold back.
+      await releaseUserHold(t);
+      return "failed_permanent";
+    }
+
+    // createResult.ok — settle via ope polling.
+    return settleCreate(t, createResult.opeId, livePrice, snapshot);
+  } catch (e) {
+    const msg = (e as Error)?.message ?? "unknown";
     await run(
-      `UPDATE snipe_targets SET status = 'armed', fail_reason = $2, updated_at = NOW() WHERE id = $1`,
-      [t.id, `transient: ${reason}`],
-    );
-    logger.warn(`[snipe] ${t.domain}: transient create failure (${reason}), back to armed`);
-    return "failed_transient";
+      `UPDATE snipe_targets SET status = 'armed', fail_reason = $2, updated_at = NOW() WHERE id = $1 AND status = 'sniping'`,
+      [t.id, `sniping_abort: ${msg}`],
+    ).catch(() => {});
+    logger.warn(`[snipe] ${t.domain}: sniping aborted (${msg}), restored to armed`);
+    throw e;
   }
-
-  if (!createResult.ok) {
-    await recordAttempt({
-      targetId: t.id,
-      checkAvailable: true,
-      paramsSnapshot: snapshot,
-      netimResponse: createResult.reason ?? "refused",
-      outcome: "failed_permanent",
-      price: livePrice,
-    });
-    await run(
-      `UPDATE snipe_targets SET status = 'failed', fail_reason = $2, updated_at = NOW() WHERE id = $1`,
-      [t.id, createResult.reason ?? "refused"],
-    );
-    await notifyFailed(t, createResult.reason ?? "refused", "failed_permanent");
-    // User target: failed permanently, release the hold back.
-    await releaseUserHold(t);
-    return "failed_permanent";
-  }
-
-  // createResult.ok — settle via ope polling.
-  return settleCreate(t, createResult.opeId, livePrice, snapshot);
 }
 
 // ── Entry points ─────────────────────────────────────────────────────────────

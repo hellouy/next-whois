@@ -2,12 +2,23 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { paypalCaptureOrder, markOrderPaid } from "@/lib/payment";
 import { isDbReady, one } from "@/lib/db-query";
 import { createLogger } from "@/lib/logger";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 const logger = createLogger("api/payment/capture/paypal");
+
+const RL_LIMIT  = 20;
+const RL_WINDOW = 60_000;
 
 export const config = { maxDuration: 15 };
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  // PayPal returns the browser here via a GET redirect after approval. Only
+  // allow GET; a capture must never be driven by another verb.
+  if (req.method !== "GET") return res.status(405).end();
+
+  const { ok: allowed } = await checkRateLimit(getClientIp(req), RL_LIMIT, RL_WINDOW);
+  if (!allowed) return res.status(429).json({ error: "Too many requests" });
+
   if (!(await isDbReady())) return res.redirect(`/payment/result?status=error&msg=db`);
 
   const orderId = typeof req.query.order === "string" ? req.query.order : null;

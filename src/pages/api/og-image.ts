@@ -1,5 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { many } from "@/lib/db-query";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { getSiteUrl } from "@/lib/server/site-settings-server";
 
 async function getSettings(keys: string[]): Promise<Record<string, string>> {
   const placeholders = keys.map((_, i) => `$${i + 1}`).join(", ");
@@ -24,13 +26,13 @@ function resolveImage(
 }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  const { ok: allowed } = await checkRateLimit(getClientIp(req), 120, 60_000);
+  if (!allowed) return res.status(429).end();
+
   res.setHeader("Cache-Control", "public, max-age=300, s-maxage=300");
 
   try {
     const ua = (req.headers["user-agent"] || "").toLowerCase();
-    const proto = req.headers["x-forwarded-proto"] || "https";
-    const host = req.headers["x-forwarded-host"] || req.headers.host || "localhost";
-    const origin = `${proto}://${host}`;
 
     const settings = await getSettings([
       "og_image",
@@ -41,7 +43,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       "og_url",
     ]);
 
-    const base = settings.og_url || origin;
+    // Trusted base URL: prefer the configured og_url, else the site URL from
+    // settings/env. Never derive it from X-Forwarded-Host/Host — that made the
+    // redirect below an open-redirect an attacker could point anywhere.
+    const base = settings.og_url || (await getSiteUrl());
 
     let key = "og_image";
     if (/micromessenger/i.test(ua)) {

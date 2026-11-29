@@ -137,6 +137,7 @@ export function SharePanel({
             const tid = toast.loading(isZh ? "正在生成图片…" : "Generating image…");
             try {
               const res = await fetch(ogUrl);
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
               const blob = await res.blob();
               const url = URL.createObjectURL(blob);
               const a = document.createElement("a");
@@ -158,6 +159,7 @@ export function SharePanel({
             const tid = toast.loading(isZh ? "正在生成图片…" : "Generating image…");
             try {
               const res = await fetch(ogUrl);
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
               const blob = await res.blob();
               await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
               toast.success(t("toast.copied_to_clipboard"), { id: tid });

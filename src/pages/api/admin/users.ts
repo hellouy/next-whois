@@ -94,7 +94,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (name !== undefined) { params.push(name || null); updates.push(`name = $${params.length}`); }
       if (email !== undefined) { params.push(email.toLowerCase().trim()); updates.push(`email = $${params.length}`); }
       if (admin_notes !== undefined) { params.push(admin_notes || null); updates.push(`admin_notes = $${params.length}`); }
-      if (disabled !== undefined) { params.push(Boolean(disabled)); updates.push(`disabled = $${params.length}`); }
+      if (disabled !== undefined) {
+        params.push(Boolean(disabled));
+        updates.push(`disabled = $${params.length}`);
+        // Bump the session version whenever admin toggles a user's disabled
+        // flag so any existing JWT is revoked on the next session read.
+        updates.push(`session_version = session_version + 1`);
+      }
       if (subscription_access !== undefined) {
         params.push(Boolean(subscription_access));
         updates.push(`subscription_access = $${params.length}`);

@@ -3,9 +3,14 @@ import { one, isDbReady } from "@/lib/db-query";
 import { sendEmail, stampVerifyTimeoutHtml, getSiteLabel } from "@/lib/email";
 import { getEmailStrings } from "@/lib/email-strings";
 import { getSiteUrl } from "@/lib/server/site-settings-server";
+import { isPrivateHost } from "@/lib/ssrf-guard";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") return res.status(405).end();
+
+  const { ok: allowed } = await checkRateLimit(getClientIp(req), 10, 60_000);
+  if (!allowed) return res.status(429).json({ error: "Too many requests" });
 
   const { id, domain, appUrl } = req.body;
   if (!id || !domain) return res.status(400).json({ error: "Missing id or domain" });
@@ -22,9 +27,22 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const { email, verify_token } = stamp;
   const fileContent = `next-whois-verify=${verify_token}`;
-  const appBase = (appUrl && String(appUrl).startsWith("http"))
-    ? appUrl
-    : await getSiteUrl();
+  // appUrl is client-controlled and used as the base of an email link, so it
+  // must be a well-formed http(s) URL with a public (non-private) hostname.
+  // Anything else falls back to the configured site URL.
+  let appBase: string = await getSiteUrl();
+  if (typeof appUrl === "string" && appUrl) {
+    try {
+      const parsed = new URL(appUrl);
+      const host = parsed.hostname;
+      const isPublicHost = host && !isPrivateHost(host);
+      if ((parsed.protocol === "http:" || parsed.protocol === "https:") && isPublicHost) {
+        appBase = appUrl;
+      }
+    } catch {
+      appBase = await getSiteUrl();
+    }
+  }
   const verifyUrl = `${appBase}/stamp?domain=${encodeURIComponent(domain)}`;
 
   const siteName = await getSiteLabel().catch(() => "WHOIS");

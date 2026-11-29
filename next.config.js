@@ -24,6 +24,13 @@ const SECURITY_HEADERS = [
       "frame-src 'self' https://challenges.cloudflare.com https://newassets.hcaptcha.com https://hcaptcha.com https://service.mtcaptcha.com https://serviceworker.mtcaptcha.com",
       "media-src 'self'",
       "worker-src 'self' blob:",
+      // Hardening directives — safe to add without breaking Next.js hydration
+      // (which still requires 'unsafe-inline' above) or any known feature.
+      "base-uri 'self'",
+      "object-src 'none'",
+      "form-action 'self'",
+      "frame-ancestors 'self'",
+      "upgrade-insecure-requests",
     ].join('; '),
   },
 ];

@@ -1,6 +1,17 @@
 README.md
 LICENSE
 .github
+.git
+.gitignore
 
 .next
 node_modules
+coverage
+
+.env
+.env.*
+!.env.example
+
+*.log
+.DS_Store
+.monkeycode

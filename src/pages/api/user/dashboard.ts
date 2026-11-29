@@ -225,11 +225,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     let subscriptionAccess = userRow?.subscription_access ?? false;
     let subscriptionExpiresAt = userRow?.subscription_expires_at ?? null;
     if (subscriptionAccess && subscriptionExpiresAt && new Date(subscriptionExpiresAt) < new Date()) {
-      // Subscription has expired; revoke in DB (fire-and-forget, don't block response)
-      run(
-        "UPDATE users SET subscription_access = FALSE, subscription_expires_at = NULL, updated_at = NOW() WHERE email = $1",
-        [email]
-      ).catch(e => logger.error("[dashboard] expiry revoke error:", e));
+      // Subscription has expired; revoke in DB. Awaited so the write is not
+      // lost when the serverless function freezes after responding.
+      try {
+        await run(
+          "UPDATE users SET subscription_access = FALSE, subscription_expires_at = NULL, updated_at = NOW() WHERE email = $1",
+          [email]
+        );
+      } catch (e) {
+        logger.error("[dashboard] expiry revoke error:", e);
+      }
       subscriptionAccess = false;
       subscriptionExpiresAt = null;
     }

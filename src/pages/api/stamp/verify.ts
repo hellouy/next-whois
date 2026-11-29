@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { timingSafeEqual } from "crypto";
 import { one, run, isDbReady } from "@/lib/db-query";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { safeFetchWithRedirectGuard } from "@/lib/ssrf-guard";
 
 const RL_LIMIT  = 20;
 const RL_WINDOW = 60_000;
@@ -83,13 +84,20 @@ async function queryDoH(
 async function checkHttpFile(
   domain: string, expectedValue: string
 ): Promise<{ found: boolean; latencyMs: number; error: string | null; url: string; nearMatch: boolean }> {
+  // Reject anything that is not a plain hostname (scheme, port, path,
+  // userinfo, IP literal, whitespace) before building a fetch target. The
+  // SSRF guard below additionally blocks hostnames that resolve to private
+  // or loopback space, on the initial target and every redirect hop.
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i.test(domain)) {
+    return { found: false, latencyMs: 0, error: "invalid_host", url: `https://${domain}/.well-known/next-whois-verify.txt`, nearMatch: false };
+  }
   for (const scheme of ["https", "http"] as const) {
     const url = `${scheme}://${domain}/.well-known/next-whois-verify.txt`;
     const start = Date.now();
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), HTTP_TIMEOUT_MS);
     try {
-      const res = await fetch(url, { signal: ctrl.signal, redirect: "follow" });
+      const res = await safeFetchWithRedirectGuard(url, { signal: ctrl.signal });
       clearTimeout(timer);
       if (!res.ok) {
         if (scheme === "https") continue;
@@ -101,11 +109,12 @@ async function checkHttpFile(
       return { found, latencyMs: Date.now() - start, error: null, url, nearMatch };
     } catch (err: any) {
       clearTimeout(timer);
+      const isSsrGuard = /SSRF guard|blocked host/i.test(String(err?.message ?? ""));
       if (scheme === "https") continue;
       return {
         found: false,
         latencyMs: Date.now() - start,
-        error: err.name === "AbortError" ? "timeout" : "fetch_error",
+        error: isSsrGuard ? "blocked_host" : err.name === "AbortError" ? "timeout" : "fetch_error",
         url,
         nearMatch: false,
       };

@@ -45,7 +45,7 @@
 - [x] 9. 移动端布局微调（dashboard.tsx + SubscriptionsTab + SnipeListView）
   - 操作按钮窄屏 ≥36px 触控、等宽双按钮 flex-1、长域名 truncate、无横向溢出
 
-- [ ] 10. 检查点 — 验证链全绿并提交
+- [x] 10. 检查点 — 验证链全绿并提交
   - 2026-11-28 审计修复后验证链全绿：`tsc --noEmit` 0 错误；`vitest run` 69 文件 764 测试全绿；`check:i18n` 8 语言 174 顶层键同步；eslint 全项目 0 error（56 warning 为既有 exhaustive-deps/no-img-element）
   - 本轮补齐：抢注中心 8 语言 i18n（snipe.* 98 键 + dashboard 追加 25 键）、API 错误英文机器文案 + code 契约、toast 全键化、日期 locale 化、触控目标 ≥36px
   - `git add` + commit 并 push main 待用户确认后执行
