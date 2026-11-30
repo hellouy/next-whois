@@ -197,6 +197,62 @@ describe("isSuspectRelease", () => {
   });
 });
 
+// ── Stale-target alert gate (ETA overdue must not fire for a renewed name) ──
+describe("stale target alert gate", () => {
+  function wireStale(over: Partial<Target> & { tld?: string; last_epp?: string } = {}) {
+    const stale = {
+      ...makeTarget({
+        status: "armed",
+        drop_eta: "2020-01-01",
+        expiration_date: null,
+        stale_alerted_at: null,
+      }),
+      tld: "com",
+      last_epp: null,
+      ...over,
+    };
+    mocks.many.mockImplementation((sql: string) => {
+      // Surface the stale target for the alert scan; keep the daily pass empty
+      // so only alertStaleTargets runs (no arming/settling side effects).
+      if (sql.includes("drop_eta < $1")) return [stale];
+      return [];
+    });
+    return stale;
+  }
+
+  it("does not alert when WHOIS times out (fail-closed)", async () => {
+    wireStale();
+    mocks.lookupWhoisWithCache.mockResolvedValue(null);
+    await runDailyProbe();
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("does not alert when the domain is renewed (future expiration_date)", async () => {
+    wireStale({ expiration_date: "2999-01-01" });
+    await runDailyProbe();
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+    expect(mocks.lookupWhoisWithCache).not.toHaveBeenCalled();
+  });
+
+  it("skips no-drop TLDs (si) without a WHOIS round-trip", async () => {
+    wireStale({ tld: "si" });
+    await runDailyProbe();
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+    expect(mocks.lookupWhoisWithCache).not.toHaveBeenCalled();
+  });
+
+  it("alerts when WHOIS confirms a real release (no match)", async () => {
+    wireStale();
+    mocks.lookupWhoisWithCache.mockResolvedValue({
+      status: false,
+      error: "No match for domain",
+      dnsProbe: { registrationStatus: "unregistered" },
+    });
+    await runDailyProbe();
+    expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
+  });
+});
+
 // ── State machine via runDailyProbe ──────────────────────────────────────────
 describe("daily probe — arming", () => {
   it("arms a watching target when balance and price are fine", async () => {

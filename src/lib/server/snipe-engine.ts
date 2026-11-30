@@ -180,7 +180,10 @@ export function isSuspectRelease(r: WhoisResult | null): boolean {
  */
 async function stillRegisteredOnWhois(domain: string): Promise<boolean> {
   const res = await withTimeout(lookupWhoisWithCache(domain), WHOIS_TIMEOUT_MS);
-  if (!res) return false;
+  // Fail-closed: an unknown/timed-out lookup must NOT be treated as "released".
+  // Only an explicit WHOIS release signal (no match / available) flips this to
+  // false; anything ambiguous keeps the target silent until WHOIS confirms.
+  if (!res) return true;
   if (isSuspectRelease(res)) return false;
   const codes = res.result?.status ?? [];
   return codes.length > 0;
@@ -496,6 +499,20 @@ async function notifyStaleTarget(t: SnipeTargetRow): Promise<void> {
   ) {
     return;
   }
+  // Gate: an ETA overdue is not a release. A domain that is still registered
+  // (renewed, or in grace/redemption hold) must NOT raise a "stalled drop"
+  // alert — the ETA was simply wrong. Cheapest first: stored expiration; then
+  // a live WHOIS check (fail-closed: timeout/unknown keeps it silent).
+  const today = new Date().toISOString().slice(0, 10);
+  if (t.expiration_date && t.expiration_date >= today) return;
+  if (await stillRegisteredOnWhois(t.domain)) return;
+
+  let epp: string[] = [];
+  if (t.last_epp) {
+    try {
+      epp = JSON.parse(t.last_epp);
+    } catch { /* corrupt JSON → treat as unknown */ }
+  }
   const etaStr = toDate(t.drop_eta);
   const eta = etaStr ? new Date(etaStr + "T00:00:00Z") : null;
   const daysOver = eta && !isNaN(eta.getTime())
@@ -511,6 +528,8 @@ async function notifyStaleTarget(t: SnipeTargetRow): Promise<void> {
         ["预计掉落", etaStr ?? "—"],
         ["超期", `${daysOver} 天`],
         ["目标状态", snipeStatusLabel(t.status)],
+        ["WHOIS 状态", epp.length ? epp.join(", ") : "—"],
+        ["WHOIS 到期", t.expiration_date ?? "—"],
         ["提示", "请核查定时采集任务是否正常执行，或 TLD 生命周期规则是否需调整"],
       ],
     }),
@@ -520,6 +539,16 @@ async function notifyStaleTarget(t: SnipeTargetRow): Promise<void> {
 
 /** Stale threshold: 7 days past the drop ETA without a release. */
 const STALE_ETA_PAST_DAYS = 7;
+
+/**
+ * ccTLDs without a predictable expiry→drop calendar (renewed / grace-held, no
+ * public drop list). An ETA-based "stalled drop" alert is pure noise for these
+ * — the WHOIS gate in notifyStaleTarget already suppresses it, but skipping
+ * these TLDs avoids wasting a WHOIS round-trip per stale target every probe.
+ * Verified live (2026-11-29): register.si WHOIS returns
+ * client_delete_prohibited + a future expire (renewed) for aa.si.
+ */
+const NO_DROP_TLDS = new Set<string>(["si"]);
 
 /** Find targets stuck armed/blocked_balance past their drop ETA and alert. */
 async function alertStaleTargets(): Promise<void> {
@@ -535,6 +564,7 @@ async function alertStaleTargets(): Promise<void> {
     [cutoff, RECHARGE_ALERT_INTERVAL_MS / 1000],
   );
   for (const t of stale) {
+    if (NO_DROP_TLDS.has(t.tld)) continue;
     await notifyStaleTarget(t);
   }
 }
