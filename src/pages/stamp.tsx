@@ -318,6 +318,7 @@ export default function StampPage() {
         body: JSON.stringify({ id: submitResult.id, domain }),
       });
       const data = await res.json();
+      if (!res.ok) { setVerifyState("fail"); scheduleNext(); return; }
       if (data.resolvers) setResolvers(data.resolvers);
       if (data.httpCheck) setHttpCheck(data.httpCheck);
       if (data.anyNearMatch !== undefined) setAnyNearMatch(data.anyNearMatch);
@@ -378,6 +379,7 @@ export default function StampPage() {
         body: JSON.stringify({ domain, stampId: submitResult.id }),
       });
       const data = await res.json();
+      if (!res.ok) { setVercelApiError(data.error || s("network_error_retry")); return; }
       if (data.verified) { goToStep("done"); return; }
       if (data.apiError) { setVercelApiError(data.apiError); return; }
       setVercelTxtValue(data.txtValue ?? null);

@@ -228,7 +228,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({ error: "Unsupported payment method" });
   } catch (err: any) {
     logger.error("[payment/create]", err);
-    logger.error("[payment/create]", err);
     return res.status(500).json({ error: "Failed to create order" });
   }
 }

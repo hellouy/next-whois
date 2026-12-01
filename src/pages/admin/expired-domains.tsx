@@ -4,12 +4,15 @@
  * Supports length-based and prefix-based crawl modes, with rich filtering.
  */
 import React from "react";
+import type { GetServerSideProps } from "next";
 import { AdminLayout } from "@/components/admin-layout";
 import { getPageCache, setPageCache } from "@/lib/page-cache";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { getServerSession } from "next-auth/next";
+import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import {
   RiLoader4Line, RiRefreshLine, RiSearchLine, RiDeleteBin2Line,
   RiStarLine, RiStarFill, RiExternalLinkLine, RiEyeLine, RiSettings4Line,
@@ -926,4 +929,10 @@ export default function ExpiredDomainsPage() {
   );
 }
 
-export async function getServerSideProps() { return { props: {} }; }
+export const getServerSideProps: GetServerSideProps = async (ctx) => {
+  const session = await getServerSession(ctx.req, ctx.res, authOptions);
+  if (!(session?.user as any)?.isAdmin) {
+    return { redirect: { destination: "/login", permanent: false } };
+  }
+  return { props: {} };
+};

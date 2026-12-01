@@ -60,6 +60,8 @@ const NOTIF_TYPE_COLOR: Record<string, string> = {
   membership: "bg-violet-100 dark:bg-violet-950/40 text-violet-600 dark:text-violet-400",
 };
 
+type NotifFilter = "all" | "unread" | "read";
+
 export default function NotificationsPage() {
   const { data: session, status } = useSession();
   const { t, locale } = useTranslation();
@@ -67,15 +69,21 @@ export default function NotificationsPage() {
   const [items, setItems] = React.useState<NotifItem[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState(false);
+  const [filter, setFilter] = React.useState<NotifFilter>("all");
+  const [unread, setUnread] = React.useState(0);
+  const [total, setTotal] = React.useState(0);
 
   const email = (session?.user as any)?.email as string | undefined;
 
-  const load = React.useCallback(async () => {
+  const load = React.useCallback(async (f: NotifFilter) => {
+    setLoading(true);
     try {
-      const res = await fetch("/api/user/notifications?limit=100");
+      const res = await fetch(`/api/user/notifications?limit=100&filter=${f}`);
       if (!res.ok) throw new Error("bad status");
       const data = await res.json();
       setItems(Array.isArray(data.notifications) ? data.notifications : []);
+      setUnread(Number(data.unread) || 0);
+      setTotal(Number(data.total) || 0);
       setError(false);
     } catch {
       setError(true);
@@ -85,8 +93,8 @@ export default function NotificationsPage() {
   }, []);
 
   React.useEffect(() => {
-    if (status === "authenticated") load();
-  }, [status, load]);
+    if (status === "authenticated") load(filter);
+  }, [status, load, filter]);
 
   if (status === "loading") {
     return (
@@ -111,7 +119,10 @@ export default function NotificationsPage() {
   }
 
   const markRead = async (id: string) => {
-    setItems(prev => prev.map(it => (it.id === id ? { ...it, read: true } : it)));
+    setItems(prev => filter === "unread"
+      ? prev.filter(it => it.id !== id)
+      : prev.map(it => (it.id === id ? { ...it, read: true } : it)));
+    setUnread(u => Math.max(0, u - 1));
     try {
       await fetch("/api/user/notifications", {
         method: "POST",
@@ -129,8 +140,9 @@ export default function NotificationsPage() {
   };
 
   const markAllRead = async () => {
-    if (!items.some(it => !it.read)) return;
-    setItems(prev => prev.map(it => ({ ...it, read: true })));
+    if (unread === 0) return;
+    setItems(prev => filter === "unread" ? [] : prev.map(it => ({ ...it, read: true })));
+    setUnread(0);
     try {
       await fetch("/api/user/notifications", {
         method: "POST",
@@ -165,7 +177,8 @@ export default function NotificationsPage() {
     return k ? (t as any)(k) : "";
   };
 
-  const unreadCount = items.filter(it => !it.read).length;
+  const unreadCount = unread;
+  const readCount = Math.max(0, total - unread);
 
   const listVariants = {
     show: { transition: { staggerChildren: 0.035 } },
@@ -212,6 +225,34 @@ export default function NotificationsPage() {
             </div>
           </div>
 
+          <div className="mb-3 grid grid-cols-3 gap-1 p-1 bg-muted/60 rounded-xl">
+            {([
+              { key: "all" as const, label: t("notifications.tab_all"), count: total },
+              { key: "unread" as const, label: t("notifications.unread"), count: unread },
+              { key: "read" as const, label: t("notifications.tab_read"), count: readCount },
+            ]).map(tab => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setFilter(tab.key)}
+                className={cn(
+                  "inline-flex items-center justify-center gap-1.5 text-xs font-medium rounded-lg px-2 py-1.5 transition-colors touch-manipulation",
+                  filter === tab.key
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {tab.label}
+                <span className={cn(
+                  "text-[10px] tabular-nums",
+                  tab.key === "unread" && tab.count > 0 ? "text-red-500 font-semibold" : "text-muted-foreground/70",
+                )}>
+                  {tab.count}
+                </span>
+              </button>
+            ))}
+          </div>
+
           <div className="glass-panel border border-border rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-border/50 flex items-center justify-between">
               <h1 className="text-sm font-bold flex items-center gap-2">
@@ -239,7 +280,7 @@ export default function NotificationsPage() {
                 <p className="text-xs text-muted-foreground">{t("notifications.load_failed")}</p>
                 <button
                   type="button"
-                  onClick={() => { setLoading(true); setError(false); load(); }}
+                  onClick={() => { setLoading(true); setError(false); load(filter); }}
                   className="text-[11px] font-medium text-primary hover:underline touch-manipulation"
                 >
                   {t("common.retry")}
@@ -248,7 +289,13 @@ export default function NotificationsPage() {
             ) : items.length === 0 ? (
               <div className="px-4 py-12 text-center space-y-2">
                 <RiNotificationOffLine className="w-7 h-7 mx-auto text-muted-foreground/50" />
-                <p className="text-sm text-muted-foreground">{t("notifications.all_clear")}</p>
+                <p className="text-sm text-muted-foreground">
+                  {filter === "unread"
+                    ? t("notifications.all_clear")
+                    : filter === "read"
+                      ? t("notifications.no_read")
+                      : t("notifications.empty")}
+                </p>
               </div>
             ) : (
               <motion.div

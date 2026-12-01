@@ -45,6 +45,7 @@ function GitUnlockPanel() {
     try {
       const r = await fetch("/api/admin/git-unlock", { method: "POST", headers: { "Content-Type": "application/json" } });
       const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "请求失败");
       setResult(d);
       if (d.deleted > 0) toast.success(`已删除 ${d.deleted} 个 Git 锁文件，请刷新 Git 面板`);
       else if (d.notFound === Object.keys(d.results).length) toast.success("Git 锁文件不存在，面板应正常");

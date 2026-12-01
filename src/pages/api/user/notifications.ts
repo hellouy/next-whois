@@ -17,19 +17,31 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (req.method === "GET") {
     try {
       const limit = Math.min(Math.max(parseInt(String(req.query.limit ?? "50"), 10) || 50, 1), 100);
+      // Optional read/unread classification for the notifications page tabs.
+      const filter = String(req.query.filter ?? "all");
+      const readFilter = filter === "unread" ? "AND read_at IS NULL"
+        : filter === "read" ? "AND read_at IS NOT NULL" : "";
       const rows = await many<{
         id: string; type: string; title: string; body: string | null; domain: string | null;
         read_at: string | null; created_at: string;
       }>(
         `SELECT id, type, title, body, domain, read_at, created_at
-         FROM user_notifications WHERE email = $1
+         FROM user_notifications WHERE email = $1 ${readFilter}
          ORDER BY created_at DESC LIMIT $2`,
         [email, limit],
       );
-      const unreadRow = await one<{ count: string }>(
-        `SELECT COUNT(*)::text AS count FROM user_notifications WHERE email = $1 AND read_at IS NULL`,
-        [email],
-      );
+      // Totals are always account-wide (not filtered) so tab badges stay correct
+      // regardless of which tab is active and independent of pagination.
+      const [unreadRow, totalRow] = await Promise.all([
+        one<{ count: string }>(
+          `SELECT COUNT(*)::text AS count FROM user_notifications WHERE email = $1 AND read_at IS NULL`,
+          [email],
+        ),
+        one<{ count: string }>(
+          `SELECT COUNT(*)::text AS count FROM user_notifications WHERE email = $1`,
+          [email],
+        ),
+      ]);
       return res.status(200).json({
         notifications: rows.map(r => ({
           id: r.id,
@@ -41,6 +53,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           created_at: r.created_at,
         })),
         unread: parseInt(unreadRow?.count ?? "0", 10),
+        total: parseInt(totalRow?.count ?? "0", 10),
       });
     } catch (err) {
       logger.error("[notifications] GET error:", err instanceof Error ? err.message : String(err));
