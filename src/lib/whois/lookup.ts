@@ -12,9 +12,9 @@ import {
 } from "@/lib/server/redis";
 import { analyzeWhois } from "@/lib/whois/common_parser";
 import { extractDomain } from "@/lib/utils";
-import { lookupRdap, convertRdapToWhoisResult, RdapResponse, RDAP_OUTER_TIMEOUT_MS } from "@/lib/whois/rdap_client";
+import { lookupRdap, convertRdapToWhoisResult, RdapResponse, RDAP_OUTER_TIMEOUT_MS, hasRdapServerForTld } from "@/lib/whois/rdap_client";
 import { getCnReservedSldInfo } from "@/lib/whois/cn-reserved-sld";
-import { probeDomain, probeDomainFast } from "@/lib/whois/dns-check";
+import { probeDomain, probeDomainFast, FastProbeResult } from "@/lib/whois/dns-check";
 import { checkDomainPremium } from "@/lib/server/premium-check";
 import { warmupDnsCache } from "@/lib/whois/dns-resolver";
 import { enrichDomainInfo } from "@/lib/server/domain-enrichment";
@@ -345,6 +345,12 @@ export async function lookupWhoisWithCache(
         try {
           const l3 = JSON.parse(l3Raw) as WhoisResult;
           l1Set(key, l3);
+          // T003 SWR (DB tier): mirror the L1/L2 stale-window refresh so the
+          // next request gets a fresh result without blocking this one.
+          if (l3.cacheTtl && l3.cachedAt) {
+            const remainingTtl = l3.cacheTtl - (Date.now() - l3.cachedAt) / 1000;
+            if (remainingTtl < l3.cacheTtl * SWR_THRESHOLD) triggerBackgroundRefresh(domain);
+          }
           const r3 = { ...l3, time: 0, cached: true };
           if (r3.premium === undefined && !isIPAddress(domain) && !isASNumber(domain)) void enrichWithPremium(r3, domain, key);
           await supplementFromEnrichment(r3);
@@ -808,6 +814,16 @@ export async function lookupWhois(domain: string, onPartialResult?: (partial: Wh
   const unconditionalDnsProbe: Promise<import("@/lib/whois/dns-check").DnsProbeResult | undefined> | null =
     isDomainQuery ? probeDomain(domain).catch(() => undefined) : null;
 
+  // T009: For TLDs with no known RDAP endpoint, the WHOIS query is the only data
+  // source and can take several seconds. When a streaming consumer is attached,
+  // run a lightweight DNS-only probe (no SSL) in parallel so we can stream a
+  // sub-second partial (registered/unregistered + NS + parking) the moment RDAP
+  // proves unavailable, instead of leaving the user on a spinner until WHOIS ends.
+  const fastDnsProbe: Promise<FastProbeResult | undefined> | null =
+    isDomainQuery && onPartialResult && !hasRdapServerForTld(domain.split(".").pop()?.toLowerCase() ?? "")
+      ? probeDomainFast(domain).catch(() => undefined)
+      : null;
+
   // T005: Start premium detection and pricing pre-warm in parallel with the
   // lookup itself. lookupWhois is the hot path every query goes through (cold
   // misses), so enrichment must never run serially after RDAP/WHOIS completes.
@@ -1115,6 +1131,34 @@ export async function lookupWhois(domain: string, onPartialResult?: (partial: Wh
       whoisSettled = whoisGraceResult;
     } else {
       // RDAP failed/empty — unconditionalDnsProbe is already running in parallel.
+      // For WHOIS-only TLDs (no RDAP server), stream a DNS-only fast partial so
+      // the user sees registered/unregistered + NS + parking before WHOIS ends.
+      if (onPartialResult && fastDnsProbe) {
+        const fastDns = await raceWithFallback(fastDnsProbe, 800, undefined);
+        if (fastDns && (fastDns.registrationStatus === "registered" || fastDns.registrationStatus === "unregistered")) {
+          onPartialResult({
+            time: elapsed(),
+            status: true,
+            cached: false,
+            source: "dns",
+            result: { ...initialWhoisAnalyzeResult, domain },
+            dnsProbe: {
+              domain,
+              registrationStatus: fastDns.registrationStatus,
+              confidence: fastDns.confidence,
+              signals: [],
+              nameservers: fastDns.nameservers,
+              ipv4: fastDns.ipv4,
+              ipv6: fastDns.ipv6,
+              mx: fastDns.mx,
+              hasSsl: null,
+              ...(fastDns.parked && fastDns.parkingProvider
+                ? { parking: { isParked: true, provider: fastDns.parkingProvider } }
+                : {}),
+            },
+          });
+        }
+      }
       const [r, w] = await Promise.allSettled([rdapPromise, whoisPromise]);
       rdapSettled  = { status: "fulfilled", value: rdapVal };
       whoisSettled = w;

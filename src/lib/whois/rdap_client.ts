@@ -382,6 +382,17 @@ export function getCctldRdapOverrides(): Record<string, string> {
 }
 
 /**
+ * True when we know of an RDAP endpoint for this TLD (direct ccTLD override or
+ * the embedded IANA gTLD bootstrap). Used by lookup.ts to decide whether a
+ * DNS-only fast partial is worthwhile: TLDs with no RDAP server at all fall
+ * straight to the WHOIS path, so a sub-second DNS probe gives the user early
+ * feedback while the (often slower) WHOIS round-trip completes.
+ */
+export function hasRdapServerForTld(tld: string): boolean {
+  return !!(CCTLD_RDAP_OVERRIDES[tld] ?? getGtldRdapServer(tld));
+}
+
+/**
  * Per-TLD RDAP timeout overrides (milliseconds).
  * Used for registries that are consistently slow to respond.
  * Default timeout is 4000ms; entries here extend that for specific TLDs.
