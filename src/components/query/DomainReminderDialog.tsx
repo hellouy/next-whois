@@ -36,6 +36,7 @@ import { computeLifecycle } from "@/lib/lifecycle";
 import { DomainLifecycleSection } from "@/components/query/DomainLifecycleSection";
 import { toast } from "sonner";
 import { RegistrationStatusType } from "@/lib/domain-status-types";
+import { isRateLimitError, rateLimitMessage } from "@/lib/api-error-l10n";
 
 export type { RegistrationStatusType };
 
@@ -213,6 +214,8 @@ export function DomainReminderDialog({
           setSnipeEnabled(false);
           setSnipeResult({ status: "failed", reason: errData.error || "该域名已被其他用户预定抢注" });
           toast.error(isZh ? "该域名已被其他用户预定抢注" : "This domain is already preordered by another user");
+        } else if (isRateLimitError(res.status, errData.error)) {
+          toast.error(rateLimitMessage(isZh));
         } else {
           toast.error(errData.error || (isZh ? "提交失败，请重试" : "Submission failed"));
         }

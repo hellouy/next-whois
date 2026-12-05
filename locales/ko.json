@@ -1,5 +1,6 @@
 {
   "title": "Next Whois 조회",
+  "too_many_requests": "요청이 너무 많습니다. 나중에 다시 시도해 주세요",
   "search_history": "검색 기록...",
   "filter_by_type": "유형별 필터",
   "all_types": "모든 유형",

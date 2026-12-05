@@ -1,5 +1,6 @@
 {
   "title": "Next Whois 查询",
+  "too_many_requests": "请求过于频繁，请稍后再试",
   "search_history": "搜索历史...",
   "filter_by_type": "按类型筛选",
   "all_types": "所有类型",

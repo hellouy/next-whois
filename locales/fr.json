@@ -1,5 +1,6 @@
 {
   "title": "Recherche Whois Next",
+  "too_many_requests": "Trop de requêtes, veuillez réessayer plus tard",
   "search_history": "Historique des recherches...",
   "filter_by_type": "FILTRER PAR TYPE",
   "all_types": "Tous les types",

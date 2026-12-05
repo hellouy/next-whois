@@ -8,6 +8,7 @@ import { isBlockedHost } from "@/lib/ssrf-guard";
 import { lookupNicBa } from "@/lib/whois/http-scrapers/nic-ba";
 import { lookupNicPh } from "@/lib/whois/http-scrapers/nic-ph";
 import { lookupNicGw } from "@/lib/whois/http-scrapers/nic-gw";
+import { lookupIdentityDigitalWebWhois, hasIdentityDigitalWebWhois } from "@/lib/whois/http-scrapers/identity-digital";
 import { getGtldWhoisServer } from "@/lib/whois/whois_gtld_bootstrap";
 import whoisServersStatic from "@/data/whois-servers.json";
 
@@ -562,25 +563,37 @@ async function executeServerEntry(
   if (tcpHost) {
     // SSRF guard: reject private/internal hosts before opening the TCP
     // connection. queryWhoisTcp also checks internally (defense-in-depth).
-    if (await isBlockedHost(tcpHost)) {
+    const tcpBlocked = await isBlockedHost(tcpHost);
+    if (tcpBlocked) {
       if (isUserServer) throw new Error(`SSRF guard: blocked WHOIS TCP host ${tcpHost}`);
-      return null;
-    }
-    const port =
-      typeof customEntry === "object" && "port" in customEntry && customEntry.port
-        ? customEntry.port
-        : 43;
-    try {
-      const raw = await queryWhoisTcp(tcpHost, port, domainToQuery, innerTimeout);
-      if (raw && raw.trim().length > 0) {
-        if (isUserServer && isWhoisRateLimited(raw)) {
-          throw new Error(`Custom WHOIS server ${tcpHost} is rate-limiting requests — please try again later`);
+    } else {
+      const port =
+        typeof customEntry === "object" && "port" in customEntry && customEntry.port
+          ? customEntry.port
+          : 43;
+      try {
+        const raw = await queryWhoisTcp(tcpHost, port, domainToQuery, innerTimeout);
+        if (raw && raw.trim().length > 0) {
+          if (isUserServer && isWhoisRateLimited(raw)) {
+            throw new Error(`Custom WHOIS server ${tcpHost} is rate-limiting requests — please try again later`);
+          }
+          return { raw, structured: {}, server: tcpHost };
         }
-        return { raw, structured: {}, server: tcpHost };
+        if (isUserServer) throw new Error(`No data returned from custom WHOIS server: ${tcpHost}`);
+      } catch (tcpErr) {
+        if (isUserServer) throw tcpErr;
       }
-      if (isUserServer) throw new Error(`No data returned from custom WHOIS server: ${tcpHost}`);
-    } catch (tcpErr) {
-      if (isUserServer) throw tcpErr;
+    }
+  }
+
+  // Web WHOIS fallback for Identity Digital registries whose TCP server is
+  // throttled from cloud IP ranges (.ac, .ag) — the TCP attempt above usually
+  // fails fast (first-byte idle guard) so this adds a short bounded delay.
+  const fallbackTld = domainToQuery.split(".").pop()?.toLowerCase() ?? "";
+  if (!isUserServer && hasIdentityDigitalWebWhois(fallbackTld)) {
+    const webFallback = await lookupIdentityDigitalWebWhois(domainToQuery);
+    if (webFallback.success) {
+      return { raw: webFallback.rawWhoisContent, structured: {}, server: "identity-digital-web" };
     }
   }
 

@@ -8,6 +8,7 @@ import { RiCloseLine, RiFlagLine, RiCheckLine, RiLoader4Line } from "@remixicon/
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "@/lib/i18n";
+import { isRateLimitError } from "@/lib/api-error-l10n";
 
 const ISSUE_KEYS = ["inaccurate", "incomplete", "outdated", "parse_error", "other"] as const;
 
@@ -77,7 +78,7 @@ export function FeedbackDrawer({ open, onOpenChange, query, queryType }: Props) 
       });
       const data = await res.json();
       if (!res.ok) {
-        toast.error(data?.error || t("feedback.submit_failed"));
+        toast.error(isRateLimitError(res.status, data?.error) ? t("too_many_requests") : (data?.error || t("feedback.submit_failed")));
         return;
       }
       setDone(true);

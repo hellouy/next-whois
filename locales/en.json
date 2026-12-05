@@ -1,5 +1,6 @@
 {
   "title": "Next Whois Lookup",
+  "too_many_requests": "Too many requests, please try again later",
   "search_history": "Search history...",
   "filter_by_type": "FILTER BY TYPE",
   "all_types": "All Types",

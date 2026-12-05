@@ -1,5 +1,6 @@
 {
   "title": "Next Whois Поиск",
+  "too_many_requests": "Слишком много запросов, пожалуйста, попробуйте позже",
   "search_history": "История поиска...",
   "filter_by_type": "ФИЛЬТР ПО ТИПУ",
   "all_types": "Все типы",

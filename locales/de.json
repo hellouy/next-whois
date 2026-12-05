@@ -1,5 +1,6 @@
 {
   "title": "Next Whois Abfrage",
+  "too_many_requests": "Zu viele Anfragen, bitte versuchen Sie es später erneut",
   "search_history": "Suchverlauf...",
   "filter_by_type": "NACH TYP FILTERN",
   "all_types": "Alle Typen",

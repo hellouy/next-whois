@@ -1,5 +1,6 @@
 {
   "title": "Next Whois 查詢",
+  "too_many_requests": "請求過於頻繁，請稍後再試",
   "search_history": "搜尋歷史...",
   "filter_by_type": "按類型篩選",
   "all_types": "所有類型",
