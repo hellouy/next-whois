@@ -1758,6 +1758,16 @@ export default function LookupPage({
                               {t("active")}
                             </Badge>
                           )
+                        ) : data.source === "dns" && dnsProbe ? (
+                          <Badge
+                            variant="outline"
+                            className="font-medium text-amber-600 border-amber-400/50 bg-amber-50 dark:bg-amber-950/20"
+                          >
+                            <div className="w-2 h-2 rounded-full bg-amber-500 mr-1.5 animate-pulse" />
+                            {dnsProbe.registrationStatus === "unregistered"
+                              ? (isChinese ? "未注册（DNS 探测）" : "Available (DNS probe)")
+                              : (isChinese ? "已注册（DNS 探测）" : "Registered (DNS probe)")}
+                          </Badge>
                         ) : (
                           (() => {
                             const regStatus = getDomainRegistrationStatus(result, locale);
@@ -1950,7 +1960,7 @@ export default function LookupPage({
                             <>
                               {" · "}
                               {(() => {
-                                const label = data.source === "rdap" ? "rdap" : "whois";
+                                const label = data.source === "rdap" ? "rdap" : data.source === "dns" ? "dns" : "whois";
                                 if (data.source === "tian.hu" || data.source === "YISI.YUN") {
                                   return (
                                     <a
