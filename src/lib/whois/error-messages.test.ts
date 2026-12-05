@@ -33,4 +33,19 @@ describe("humanizeLookupError", () => {
     expect(en).toContain("timed out");
     expect(en).not.toContain("超时");
   });
+
+  it("presents an authoritative registry 'not found' verdict as available", () => {
+    expect(humanizeLookupError("Domain not found", true)).toContain("未被注册");
+    expect(humanizeLookupError("no match", true)).toContain("未被注册");
+    expect(humanizeLookupError("Domain not found", false)).toContain("not registered");
+  });
+
+  it("never presents a reachability failure containing 'not found' as available", () => {
+    // A DNS/host resolution failure that merely contains "not found" must be a
+    // connection error, not an unregistered verdict.
+    expect(humanizeLookupError("host not found", true)).toContain("连接");
+    expect(humanizeLookupError("host not found", true)).not.toContain("未被注册");
+    expect(humanizeLookupError("BB 注册局查询失败: could not resolve host", true)).toContain("连接");
+    expect(humanizeLookupError("BB 注册局查询失败: could not resolve host", true)).not.toContain("未被注册");
+  });
 });

@@ -487,7 +487,11 @@ async function lookupViaBbWeb(domain: string): Promise<WhoisResult> {
   const elapsed = (Date.now() - start) / 1000;
 
   if (!r.success) {
-    if (!r.blocked && r.reason.toLowerCase().includes("not found")) {
+    // Only the registry's explicit "no Domain Name line" verdict (HTTP 200) is a
+    // definitive unregistered signal. A network/DNS failure whose message merely
+    // contains "not found" (e.g. "host not found", "ENOTFOUND") is NOT a verdict
+    // and must surface as a real failure instead of a false "available".
+    if (!r.blocked && r.reason === "Domain not found or not registered") {
       return {
         status: false,
         time: elapsed,

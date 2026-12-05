@@ -46,14 +46,19 @@ const HUMANIZED: { re: RegExp; zh: string; en: string }[] = [
     en: "Could not parse the registry's response — its page structure may have changed.",
   },
   {
+    // Connection/DNS failures are checked BEFORE "not found": a network error
+    // whose message contains "not found" (e.g. "host not found", "ENOTFOUND")
+    // is a reachability failure, not an unregistered verdict. Only a registry
+    // that AUTHORITATIVELY returned "no match"/"not found" for a reachable
+    // server may be presented as an unregistered domain.
+    re: /econnrefused|econnreset|econnaborted|broken pipe|epipe|enotfound|eai_again|getaddrinfo|nxdomain|dns request timed out|host not found|could not resolve|name not resolved|name resolution|dns resolution/i,
+    zh: "无法连接注册局服务器（网络或 DNS 问题），请稍后重试。",
+    en: "Could not reach the registry server (network or DNS issue) — please try again.",
+  },
+  {
     re: /not found|no match|not registered|no data found|no entries found|no object found/i,
     zh: "该域名未被注册，可以立即注册。",
     en: "This domain is not registered — it is available to register.",
-  },
-  {
-    re: /econnrefused|econnreset|econnaborted|broken pipe|epipe|enotfound|eai_again|getaddrinfo|nxdomain|dns request timed out/i,
-    zh: "无法连接注册局服务器（网络或 DNS 问题），请稍后重试。",
-    en: "Could not reach the registry server (network or DNS issue) — please try again.",
   },
 ];
 

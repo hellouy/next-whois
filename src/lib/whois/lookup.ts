@@ -856,6 +856,22 @@ export async function lookupWhois(domain: string, onPartialResult?: (partial: Wh
           undefined,
         )
       : undefined;
+    // Cross-check: a registry "not found"/unregistered verdict is only
+    // trustworthy when DNS does not contradict it. If DNS resolves the name
+    // (registrationStatus === "registered"), the WHOIS/RDAP "not found" is a
+    // server misconfiguration or the wrong server (e.g. .gp mapped to the .mq
+    // AFNIC server that returns NOT FOUND for every .gp name). Presenting that
+    // as "available to register" would be a false positive — surface it as a
+    // registry-lookup failure and let the DNS-registered card take over.
+    if (dnsProbe && dnsProbe.registrationStatus === "registered") {
+      return {
+        time: elapsed(),
+        status: false,
+        cached: false,
+        error: "Registry reported unregistered but DNS confirms the name is registered",
+        dnsProbe,
+      };
+    }
     // Premium is NOT awaited here: return the answer immediately with premium
     // left undefined, then let the caller's background enrichment push it as a
     // premiumUpdate chunk (see doLookup) so a cold Netim/Porkbun call (~4 s) can
