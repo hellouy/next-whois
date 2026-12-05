@@ -596,13 +596,13 @@ export function getDomainRegistrationStatus(
     rawContent.includes("trademark conflict") ||
     rawContent.includes("trademark complaint") ||
     rawContent.includes("trademark objection") ||
+    // NOTE: generic legal phrases ("legal action", "legal proceedings",
+    // "court proceeding", bare "arbitration") are excluded on purpose — many
+    // registries (e.g. .aw) append a copyright notice that says "liable to
+    // result in legal action", which must not be read as a domain dispute.
     rawContent.includes("legal dispute") ||
-    rawContent.includes("legal proceedings") ||
-    rawContent.includes("legal action") ||
     rawContent.includes("court order") ||
     rawContent.includes("court ordered") ||
-    rawContent.includes("court proceeding") ||
-    rawContent.includes("arbitration") ||
     rawContent.includes("pending arbitration") ||
     rawContent.includes("in arbitration") ||
     rawContent.includes("dispute resolution") ||

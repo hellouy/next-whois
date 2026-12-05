@@ -79,4 +79,50 @@ describe("getDomainRegistrationStatus", () => {
     const s = getDomainRegistrationStatus(r, "zh");
     expect(s.type).toBe("prohibited");
   });
+
+  it("does not flag a registry copyright notice containing 'legal action' as a dispute (.aw)", () => {
+    const r = makeResult({
+      domain: "org.aw",
+      registrar: "SETAR N.V.",
+      creationDate: "2016-03-24",
+      expirationDate: "Unknown",
+      updatedDate: "2019-05-09",
+      nameServers: ["daisy.ns.cloudflare.com", "sid.ns.cloudflare.com"],
+      status: [{ status: "active", url: "" }],
+      rawWhoisContent:
+        "Domain name: org.aw\nStatus: active\n\nRegistrar:\n   SETAR N.V.\n\nDomain nameservers:\n   daisy.ns.cloudflare.com\n   sid.ns.cloudflare.com\n\nCreation Date: 2016-03-24\n\nCopyright notice: No part of this publication may be reproduced,\npublished, stored in a retrieval system, or transmitted, in any form\nor by any means, electronic, mechanical, recording, or otherwise,\nwithout prior permission of Setar. Any use of this material for\nadvertising, targeting commercial offers or similar activities is\nexplicitly forbidden and liable to result in legal action.",
+    });
+
+    const s = getDomainRegistrationStatus(r, "zh");
+    expect(s.type).toBe("registered");
+  });
+
+  it("still flags an explicit UDRP/dispute status after narrowing the generic legal phrases", () => {
+    const r = makeResult({
+      registrar: "Example Registrar",
+      creationDate: "2020-01-01",
+      expirationDate: "2027-01-01",
+      nameServers: ["ns1.example.com"],
+      status: [{ status: "pending udrp", url: "" }],
+      rawWhoisContent:
+        "Domain Name: disputed.example\nStatus: pending udrp\nRegistrar: Example Registrar\nCreation Date: 2020-01-01",
+    });
+
+    const s = getDomainRegistrationStatus(r, "en");
+    expect(s.type).toBe("dispute");
+  });
+
+  it("still flags a 'status: in dispute' line after narrowing the generic legal phrases", () => {
+    const r = makeResult({
+      registrar: "Example Registrar",
+      creationDate: "2020-01-01",
+      expirationDate: "Unknown",
+      nameServers: [],
+      status: [{ status: "in dispute", url: "" }],
+      rawWhoisContent: "Domain Name: disputed2.example\nStatus: in dispute\nRegistrar: Example Registrar",
+    });
+
+    const s = getDomainRegistrationStatus(r, "en");
+    expect(s.type).toBe("dispute");
+  });
 });
