@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { localizeApiError } from "@/lib/api-error-l10n";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSiteSettings } from "@/lib/site-settings";
 import { useTranslation } from "@/lib/i18n";
@@ -25,7 +26,7 @@ const FADE = { duration: 0.18, ease: "easeOut" as const };
 export default function FeedbackPage() {
   const router = useRouter();
   const settings = useSiteSettings();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
 
   const rawType = (router.query.type as string) || "general";
   const queryType: QueryType = ["domain", "dns", "ssl", "ip", "general"].includes(rawType)
@@ -165,7 +166,7 @@ export default function FeedbackPage() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) { toast.error(data?.error || t("feedback.err_failed")); return; }
+      if (!res.ok) { toast.error(localizeApiError(data?.error, locale === "zh" || locale === "zh-tw", t("feedback.err_failed"))); return; }
       setEmailSent(data?.emailSent !== false);
       setDone(true);
     } catch {

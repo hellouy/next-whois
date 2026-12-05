@@ -982,21 +982,15 @@ export async function lookupWhois(domain: string, onPartialResult?: (partial: Wh
 
   // ── Fast-fail for TLDs with no public WHOIS/RDAP server ──────────────────
   // Skip the full timeout cycle and go straight to DNS probe.
-  // When DNS is also unreachable (allTimedOut), we use "unregistered" (low
-  // confidence) so the UI shows the available card rather than a hard error.
+  // When DNS is also unreachable (allTimedOut → "unknown") we keep that state
+  // so the UI shows "查询失败" instead of a false "available": a timeout is NOT
+  // evidence the domain is unregistered (the batch-availability path already
+  // follows this rule — DNS unknown never becomes "available").
   if (NO_SERVER_TLDS.has(tldSuffix)) {
     recordFailure("no_server", `No public WHOIS/RDAP server for .${tldSuffix}`);
     const rawDns = await probeDomain(domain).catch(() => undefined);
-    // When DNS is also unreachable for a no-server TLD, assume unregistered (low confidence).
-    // rawDns may be undefined on probe error; allTimedOut may be true on network failure.
-    let dnsProbe: Awaited<ReturnType<typeof probeDomain>>;
-    if (!rawDns) {
-      dnsProbe = { domain, registrationStatus: "unregistered", confidence: "low", signals: [], nameservers: [], ipv4: [], ipv6: [], mx: [], hasSsl: null };
-    } else if (rawDns.registrationStatus === "unknown") {
-      dnsProbe = { ...rawDns, registrationStatus: "unregistered", confidence: "low" };
-    } else {
-      dnsProbe = rawDns;
-    }
+    const dnsProbe: Awaited<ReturnType<typeof probeDomain>> =
+      rawDns ?? { domain, registrationStatus: "unknown", confidence: "low", signals: [], nameservers: [], ipv4: [], ipv6: [], mx: [], hasSsl: null };
     return {
       time: elapsed(), status: false, cached: false,
       error: "WHOIS/RDAP not available for this TLD",

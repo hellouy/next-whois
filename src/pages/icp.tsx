@@ -8,6 +8,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { localizeApiError } from "@/lib/api-error-l10n";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   RiArrowLeftSLine, RiSearchLine, RiLoader4Line,
@@ -345,7 +346,7 @@ function ApiStatusBadge({ status, latency, error, checking, onRefresh }: {
 
 export default function IcpPage() {
   const router = useRouter();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const settings = useSiteSettings();
   const siteLabel = settings.site_logo_text || "WHOIS";
   const [query, setQuery] = React.useState("");
@@ -402,14 +403,14 @@ export default function IcpPage() {
         } else {
           const single = data as unknown as IcpResponse;
           setResult(single);
-          if (!single.ok) toast.error(single.error || t("icp.no_data"));
+          if (!single.ok) toast.error(localizeApiError(single.error, locale === "zh" || locale === "zh-tw", t("icp.no_data")));
         }
       } else {
         const url = `/api/icp/query?type=${encodeURIComponent(tp)}&search=${encodeURIComponent(q)}&pageNum=${page}&pageSize=10`;
         const res = await fetch(url);
         const data: IcpResponse = await res.json();
         setResult(data);
-        if (!data.ok) toast.error(data.error || t("icp.no_data"));
+        if (!data.ok) toast.error(localizeApiError(data.error, locale === "zh" || locale === "zh-tw", t("icp.no_data")));
       }
     } catch {
       toast.error(t("icp.offline_desc"));
@@ -418,7 +419,7 @@ export default function IcpPage() {
     } finally {
       setLoading(false);
     }
-  }, [query, selectedType, router, t]);
+  }, [query, selectedType, router, t, locale]);
 
   const handleRetryTerm = async (term: string) => {
     setRetrying(term);

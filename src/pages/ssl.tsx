@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { localizeApiError } from "@/lib/api-error-l10n";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSiteSettings } from "@/lib/site-settings";
 import { useTranslation } from "@/lib/i18n";
@@ -242,7 +243,7 @@ const FADE = { duration: 0.18, ease: "easeOut" as const };
 export default function SslPage() {
   const router = useRouter();
   const settings = useSiteSettings();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const siteLabel = settings.site_logo_text || "WHOIS";
   const [hostname, setHostname] = React.useState("");
   const [result, setResult] = React.useState<SslResult | null>(null);
@@ -270,7 +271,7 @@ export default function SslPage() {
       const data: SslResult = await res.json();
       setResult(data);
     } catch (e: unknown) {
-      toast.error((e as Error).message || t("ssl.err_failed"));
+      toast.error(localizeApiError((e as Error).message, locale === "zh" || locale === "zh-tw", t("ssl.err_failed")));
     } finally {
       setLoading(false);
     }

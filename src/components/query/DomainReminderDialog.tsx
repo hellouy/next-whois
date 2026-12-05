@@ -36,7 +36,7 @@ import { computeLifecycle } from "@/lib/lifecycle";
 import { DomainLifecycleSection } from "@/components/query/DomainLifecycleSection";
 import { toast } from "sonner";
 import { RegistrationStatusType } from "@/lib/domain-status-types";
-import { isRateLimitError, rateLimitMessage } from "@/lib/api-error-l10n";
+import { isRateLimitError, rateLimitMessage, localizeApiError } from "@/lib/api-error-l10n";
 
 export type { RegistrationStatusType };
 
@@ -217,7 +217,7 @@ export function DomainReminderDialog({
         } else if (isRateLimitError(res.status, errData.error)) {
           toast.error(rateLimitMessage(isZh));
         } else {
-          toast.error(errData.error || (isZh ? "提交失败，请重试" : "Submission failed"));
+          toast.error(localizeApiError(errData.error, isZh, isZh ? "提交失败，请重试" : "Submission failed"));
         }
       }
     } catch {

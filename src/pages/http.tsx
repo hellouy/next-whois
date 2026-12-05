@@ -17,6 +17,7 @@ import {
 import { useTranslation } from "@/lib/i18n";
 import { useSiteSettings } from "@/lib/site-settings";
 import { toast } from "sonner";
+import { localizeApiError } from "@/lib/api-error-l10n";
 import type { HttpCheckResult, SecurityHeader, HttpTlsSummary } from "@/pages/api/http/check";
 import type { HttpTiming, CookieInfo } from "@/lib/http-timing";
 
@@ -258,7 +259,7 @@ const EXAMPLES = ["https://google.com", "https://github.com", "https://cloudflar
 
 export default function HttpCheckPage() {
   const router = useRouter();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const settings = useSiteSettings();
   const siteLabel = settings.site_logo_text || "WHOIS";
 
@@ -384,7 +385,7 @@ export default function HttpCheckPage() {
                     <p className={cn("font-semibold", isOnline ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")}>
                       {isOnline ? t("http.label_online") : t("http.label_offline")}
                     </p>
-                    {result.error && <p className="text-xs text-red-600 dark:text-red-400 mt-0.5">{result.error}</p>}
+                    {result.error && <p className="text-xs text-red-600 dark:text-red-400 mt-0.5">{localizeApiError(result.error, locale === "zh" || locale === "zh-tw", t("http.err_fetch_failed"))}</p>}
                     {result.finalUrl && result.finalUrl !== result.url && (
                       <p className="text-[11px] text-muted-foreground mt-0.5 font-mono truncate">{result.finalUrl}</p>
                     )}
