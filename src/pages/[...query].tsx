@@ -686,6 +686,14 @@ export default function LookupPage({
                 );
                 continue;
               }
+              // DNS detection (and similar background enrichment) runs SILENTLY:
+              // it must not interrupt the loading skeleton with a premature
+              // verdict card. The DNS probe still runs server-side and its
+              // dnsProbe arrives with the FINAL result — only then does the page
+              // render (previously the DNS-only partial cleared the skeleton and
+              // showed a "未注册（DNS 探测）" card that then swapped once WHOIS
+              // landed, a jarring mid-lookup flicker).
+              if (d.partial && d.source === "dns") continue;
               setData({ ...d, result: d.result ?? { ...initialWhoisAnalyzeResult } });
               if (d.partial) {
                 // First chunk: RDAP data — show result immediately, keep subtle refresh spinner
