@@ -205,6 +205,35 @@ function raceWithFallback<T>(promise: Promise<T>, ms: number, fallback: T): Prom
   });
 }
 
+// Build the DNS probe for an authoritative registry "not found"/no-match verdict.
+// The registry verdict is the fact; DNS is enrichment. If DNS contradicts it (the
+// name resolves — registrationStatus === "registered"), the registry "not found"
+// is a server misconfiguration or the wrong server: callers must surface that as
+// a lookup-failed rather than a false "available". Otherwise present a synthetic
+// "unregistered" probe carrying whatever real DNS signals were collected.
+function buildUnregisteredProbe(
+  domain: string,
+  probe: import("@/lib/whois/dns-check").DnsProbeResult | undefined,
+): { contradiction: boolean; probe: import("@/lib/whois/dns-check").DnsProbeResult } {
+  if (probe && probe.registrationStatus === "registered") {
+    return { contradiction: true, probe };
+  }
+  return {
+    contradiction: false,
+    probe: {
+      domain,
+      registrationStatus: "unregistered",
+      confidence: probe?.confidence ?? "high",
+      signals: probe?.signals ?? [],
+      nameservers: probe?.nameservers ?? [],
+      ipv4: probe?.ipv4 ?? [],
+      ipv6: probe?.ipv6 ?? [],
+      mx: probe?.mx ?? [],
+      hasSsl: probe?.hasSsl ?? null,
+    },
+  };
+}
+
 // ── Transient-failure detection ───────────────────────────────────────────────
 // Returns true when a failed lookup result is worth retrying (network blip,
 // empty response, timeout) vs. a definitive failure that retrying cannot fix.
@@ -393,6 +422,24 @@ export async function lookupWhoisWithCache(
         // it means the native WHOIS/RDAP stack doesn't work here (.ba/.bb etc.).
         // Return the third-party error directly instead of falling through to a
         // guaranteed-to-fail (and slow) native lookup.
+        // BUT: an authoritative "not found"/no-match verdict IS a fact — present
+        // it as the available card (with a DNS probe) instead of a bare error,
+        // which the page would render as "查询失败" + "该域名未被注册" (a
+        // contradiction, and a false impression for unregistered .bb names).
+        if (r.error && isNotRegisteredWhoisResponse(r.error)) {
+          const probe = await raceWithFallback(
+            probeDomain(domain).catch(() => undefined), 500, undefined,
+          );
+          const built = buildUnregisteredProbe(domain, probe);
+          if (built.contradiction) {
+            return {
+              ...r, cached: false,
+              error: "Registry reported unregistered but DNS confirms the name is registered",
+              dnsProbe: built.probe,
+            };
+          }
+          return { ...r, cached: false, dnsProbe: built.probe };
+        }
         return { ...r, cached: false };
       }
     }
@@ -678,8 +725,27 @@ export async function lookupWhoisCacheStreaming(
         // Admin explicitly configured this TLD for third-party — native lookup
         // won't work here.  Return the third-party error directly so the caller
         // gets an immediate response with no wasted WHOIS/RDAP timeout.
-        onPartialResult?.({ ...r, cached: false });
-        return { ...r, cached: false };
+        // BUT: an authoritative "not found"/no-match verdict IS a fact — present
+        // it as the available card (with a DNS probe) instead of a bare error
+        // (mirrors the early path above for built-in scrapers).
+        let out: WhoisResult = { ...r, cached: false };
+        if (r.error && isNotRegisteredWhoisResponse(r.error)) {
+          const probe = await raceWithFallback(
+            probeDomain(domain).catch(() => undefined), 500, undefined,
+          );
+          const built = buildUnregisteredProbe(domain, probe);
+          if (built.contradiction) {
+            out = {
+              ...r, cached: false,
+              error: "Registry reported unregistered but DNS confirms the name is registered",
+              dnsProbe: built.probe,
+            };
+          } else {
+            out = { ...r, cached: false, dnsProbe: built.probe };
+          }
+        }
+        onPartialResult?.(out);
+        return out;
       }
     }
   }
@@ -872,15 +938,21 @@ export async function lookupWhois(domain: string, onPartialResult?: (partial: Wh
         dnsProbe,
       };
     }
+    // The registry AUTHORITATIVELY returned "not found"/no match — that verdict
+    // is the fact. Present it as unregistered (the available card) even when the
+    // DNS probe was inconclusive (registrationStatus === "unknown", i.e. all DNS
+    // lookups timed out): a DNS timeout is NOT evidence the domain is registered,
+    // and showing "查询失败" with an "未注册" message underneath would be a
+    // contradiction. Preserve any real DNS signals for the detail card.
     // Premium is NOT awaited here: return the answer immediately with premium
     // left undefined, then let the caller's background enrichment push it as a
     // premiumUpdate chunk (see doLookup) so a cold Netim/Porkbun call (~4 s) can
     // never delay an unregistered-domain verdict.
     return {
       time: elapsed(), status: false, cached: false, error,
-      dnsProbe: dnsProbe ?? {
-        domain, registrationStatus: "unregistered", confidence,
-        signals: [], nameservers: [], ipv4: [], ipv6: [], mx: [], hasSsl: null,
+      dnsProbe: {
+        ...buildUnregisteredProbe(domain, dnsProbe).probe,
+        confidence,
       },
     };
   }

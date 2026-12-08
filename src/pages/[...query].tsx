@@ -686,6 +686,14 @@ export default function LookupPage({
                 );
                 continue;
               }
+              // DNS detection (and similar background enrichment) runs SILENTLY:
+              // it must not interrupt the loading skeleton with a premature
+              // verdict card. The DNS probe still runs server-side and its
+              // dnsProbe arrives with the FINAL result — only then does the page
+              // render (previously the DNS-only partial cleared the skeleton and
+              // showed a "未注册（DNS 探测）" card that then swapped once WHOIS
+              // landed, a jarring mid-lookup flicker).
+              if (d.partial && d.source === "dns") continue;
               setData({ ...d, result: d.result ?? { ...initialWhoisAnalyzeResult } });
               if (d.partial) {
                 // First chunk: RDAP data — show result immediately, keep subtle refresh spinner
@@ -1358,7 +1366,15 @@ export default function LookupPage({
                       </Link>
                     </div>
                   </>
-                ) : dnsProbe?.registrationStatus === "unregistered" ? (
+                ) : definitiveNoServer && dnsProbe?.registrationStatus === "unregistered" ? (
+                  // Only a TLD with no public registry at all can rely on DNS
+                  // NXDOMAIN as a verdict: with no registry to consult, the DNS
+                  // answer is the only evidence. When a registry EXISTS but the
+                  // lookup failed (timeout / rate limit / network), an empty DNS
+                  // answer is background noise, not evidence — presenting it as
+                  // "available" would let users buy a domain we never checked.
+                  // Those queries fall through to LOOKUP FAILED so the retry
+                  // affordance stays visible.
                   <AvailableDomainCard
                     domain={target}
                     locale={locale}
