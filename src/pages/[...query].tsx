@@ -1366,7 +1366,15 @@ export default function LookupPage({
                       </Link>
                     </div>
                   </>
-                ) : dnsProbe?.registrationStatus === "unregistered" ? (
+                ) : definitiveNoServer && dnsProbe?.registrationStatus === "unregistered" ? (
+                  // Only a TLD with no public registry at all can rely on DNS
+                  // NXDOMAIN as a verdict: with no registry to consult, the DNS
+                  // answer is the only evidence. When a registry EXISTS but the
+                  // lookup failed (timeout / rate limit / network), an empty DNS
+                  // answer is background noise, not evidence — presenting it as
+                  // "available" would let users buy a domain we never checked.
+                  // Those queries fall through to LOOKUP FAILED so the retry
+                  // affordance stays visible.
                   <AvailableDomainCard
                     domain={target}
                     locale={locale}
