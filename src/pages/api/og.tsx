@@ -344,24 +344,21 @@ export default async function handler(req: NextRequest) {
   const hostHeader = req.headers.get("host") || new URL(req.url).host;
   const siteHost = hostHeader.replace(/:\d+$/, "") || "RDAP+WHOIS";
 
+  // Brand mark: the same geometry as scripts/generate-icons.mjs (rounded square +
+  // stroked W), so the OG card's mark and the favicon can never drift apart.
+  // Path points come from MARK_W/H/CX/CY scaled into a 64x64 viewBox.
   const logoW = (size: number, bg2: string, fg2: string, radius = 6) => (
-    <div
-      style={{
-        width: `${size}px`,
-        height: `${size}px`,
-        backgroundColor: bg2,
-        color: fg2,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        borderRadius: `${radius}px`,
-        fontSize: `${Math.round(size * 0.55)}px`,
-        fontWeight: 700,
-        flexShrink: 0,
-      }}
-    >
-      W
-    </div>
+    <svg width={size} height={size} viewBox="0 0 64 64" style={{ display: "block", flexShrink: 0 }}>
+      <rect x={0} y={0} width={64} height={64} rx={Number(((radius / size) * 64).toFixed(2))} fill={bg2} />
+      <path
+        d="M20.96 18.11 L27.36 46.07 L32 28.15 L36.64 46.07 L43.04 18.11"
+        stroke={fg2}
+        strokeWidth={4.86}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      />
+    </svg>
   );
 
   let content: JSX.Element;
