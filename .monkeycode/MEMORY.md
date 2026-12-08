@@ -189,27 +189,15 @@ Entries discovered by the Agent during task execution should follow this format:
 
 [Project Knowledge Summary]
 - Date: 2026-09-04
-- Context: Sentry DSN provided by user and activated across local + Vercel (commit 5e57ca0)
+- Context: Sentry activation end-to-end — DSN wired across local + Vercel (commit 5e57ca0), then source-map upload added with a user token (commit cee13c3). Merged from two same-topic entries
 - Category: Operations & Deployment
 - Instructions:
-  - Sentry org o4512028731244544, project id 4512028742713344, region us; DSN (client-visible by design) lives in /workspace/.env.local and as encrypted Vercel env vars SENTRY_DSN + NEXT_PUBLIC_SENTRY_DSN (production/preview/development, all three targets)
+  - Sentry org o4512028731244544 / id 4512028742713344, slugs whois-h4 (org) + javascript-nextjs (project), region us. DSN (client-visible by design) lives in /workspace/.env.local and as encrypted Vercel env vars SENTRY_DSN + NEXT_PUBLIC_SENTRY_DSN on all three targets; SENTRY_AUTH_TOKEN (user token, org+project write) stored ONLY in .env.local + an encrypted production-only Vercel var — never in code or chat output
+  - Source-map pipeline: withSentryConfig wraps withPWA(nextConfig) in next.config.js, build-time only, fully disabled when SENTRY_AUTH_TOKEN unset (contributor builds unaffected); debug-ID based symbolication (release-independent); deleteSourcemapsAfterUpload keeps client maps off the CDN (server maps in .next/server are never publicly served). SENTRY_ORG + SENTRY_PROJECT are production-target only, so preview builds skip upload gracefully
+  - Runtime release tagging does NOT flow through the lazy-init path (SDK define injection missed) — monitoring-server.ts sets release from VERCEL_GIT_COMMIT_SHA explicitly and next.config.js passes the same var to the plugin, so Vercel upload release == runtime event release (verified: event release cee13c3... matched the uploaded release)
+  - attachStacktrace:true added to both inits — without it captureMessage events carry zero frames; captureException events always carry the original stack. logger.error rule: Error-instance args -> captureException, plain strings -> captureMessage(level=error); both fire-and-forget, so on Vercel a small fraction of post-response events may be dropped by lambda freeze (same known limitation as logQuery)
   - Vercel env-var changes require a NEW deployment to take effect: POST /v13/deployments with gitSource ref main rebuilds the same commit with fresh env (no empty commit needed)
-  - logger.error reporting rule: Error-instance args -> captureException; plain-string errors -> captureMessage(level=error) — both fire-and-forget, so on Vercel a small fraction of post-response events may be dropped by lambda freeze (same known limitation as logQuery)
-  - Verify client DSN activation by grepping the deployed _app chunk for the ingest host; verify server wiring by triggering the paypal webhook 503 path (POST /api/payment/webhook/paypal {})
-  - No Sentry source maps (no SENTRY_AUTH_TOKEN); stacks reference built files. Environments seen in the dashboard: dsn-test (SDK direct), development (local dev), production
-
-[Project Knowledge Summary]
-- Date: 2026-09-04
-- Context: Sentry source-map upload activated with user-provided auth token (commit cee13c3)
-- Category: Operations & Deployment
-- Instructions:
-  - Sentry org slug whois-h4, project slug javascript-nextjs, region us; auth token (user token, org+project write) stored ONLY in /workspace/.env.local (SENTRY_AUTH_TOKEN) and as an encrypted production-only Vercel env var — never in code or chat output
-  - Source-map pipeline: withSentryConfig wraps withPWA(nextConfig) in next.config.js, build-time only, fully disabled when SENTRY_AUTH_TOKEN unset (contributor builds unaffected); debug-ID based symbolication (release-independent); deleteSourcemapsAfterUpload keeps client maps off the CDN (server maps in .next/server are never publicly served)
-  - Runtime release tagging does NOT flow through the lazy-init path (SDK define injection missed) — monitoring-server.ts sets release from VERCEL_GIT_COMMIT_SHA explicitly; next.config.js passes the same var to the plugin so Vercel upload release == runtime event release (verified: event release cee13c3... matched the uploaded release)
-  - attachStacktrace:true added to both inits — without it captureMessage events carry zero frames; captureException events always carry the original stack
-  - Verify uploads via GET /api/0/organizations/whois-h4/releases/ (SHA-named release from Vercel builds, BUILD_ID-named from local builds); verify symbolication via the latest event's exception frames — app frames show src/**.ts paths while SDK frames stay unsymbolicated (node_modules sources not uploaded, expected)
-  - Vercel env: SENTRY_AUTH_TOKEN encrypted + SENTRY_ORG + SENTRY_PROJECT are production-target only, so preview builds skip upload gracefully
-  - captureMessage stacks show only the first app frame (monitoring-server.ts call site) because the dynamic-import callback boundary breaks the async chain; real captureException events carry full original stacks
+  - Verify client DSN activation by grepping the deployed _app chunk for the ingest host; verify server wiring via the paypal webhook 503 path (POST /api/payment/webhook/paypal {}). Verify uploads via GET /api/0/organizations/whois-h4/releases/ (SHA-named release from Vercel builds, BUILD_ID-named from local builds); app frames show src/**.ts paths while SDK frames stay unsymbolicated (node_modules sources not uploaded, expected). captureMessage stacks show only the first app frame because the dynamic-import callback boundary breaks the async chain
 
 [Project Knowledge Summary]
 - Date: 2026-09-05
@@ -448,3 +436,22 @@ Entries discovered by the Agent during task execution should follow this format:
   - whoiser 内置 40 个 TLD 映射（cacheTldWhoisServer）移除后：27 个不在静态表/bootstrap 中的 TLD 依赖 IANA discovery。其中 bz/lc/vc → whois.identity.digital 已补入 whois-servers.json（IANA 无 whois: 字段，靠 whoiser 内置值确认仍可用）。.app/.dev（Google Registry）无传统 WHOIS:43 服务器（whois.nic.google NXDOMAIN），仅 RDAP（pubapi.registry.google/rdap/）→ 同 .ma 情况，靠 RDAP 兜底。
   - whoiser v2 dist 源码可从 unpkg 下载：curl -sL https://unpkg.com/whoiser@2/dist/whoiser.js — 用于行为对齐验证（cacheTldWhoisServer 40 TLD、misspelledWhoisServer 7 项、parseSimpleWhois L29 附加 __raw）。
   - 线上 IP 已变更：www.cxl.net → 216.198.79.65（DoH 确认）。线上验证用 curl --resolve www.cxl.net:443:216.198.79.65 + -H "Origin: https://www.cxl.net"，API 路径 /api/lookup?query=<domain>&nocache=1。
+
+[Project Knowledge Summary]
+- Date: 2026-12-08
+- Context: Discovered by Agent while regenerating all brand assets (favicon/ICO/PWA/Apple/OG) from a single vector source, commits 17bfd02 -> main 3dca320
+- Category: Build Methods
+- Instructions:
+  - Brand assets are GENERATED, never hand-edited: `node scripts/generate-icons.mjs` then `node scripts/verify-icons.mjs` (both zero-dependency, plain node, ~3.5s total). All nine outputs under public/ (favicon.ico / favicon.svg / apple-icon-180.png / icon-512.png / icons/icon-192x192.png / icons/icon-512x512.png / og-image.png x2) come from one vector function, so geometry stays in sync; public/sw.js precache list already covers every path, no edit needed
+  - The sandbox has NO raster tooling: no sharp / png2icons / ImageMagick / rsvg / inkscape, and `fc-list` is empty (no system fonts at all). All drawing is hand-rolled vector JS; PNG is encoded manually with zlib.deflateSync + a CRC32 over type+data (CRC excludes itself). Because fonts do not exist, static OG art must stay TEXT-FREE — text-bearing per-domain OG still comes from the /api/og Satori route
+  - With no display and no vision, raster output is verified numerically: decode the PNG (undo Paeth/Sub/Average filters), then assert ink bbox, optical centering, measured stroke width, mirror symmetry and container coverage against the closed-form theory. verify-icons.mjs also guards the OG canvas aspect (W ink ≈1.22) which catches the squashing bug below
+  - On any NON-SQUARE canvas a mark needs separate per-axis half-extents: hw = size/(2*aspectW) and hv = size/(2*aspectH). Reusing one half-width for both axes squashed the mark to a 0.5 aspect on the 1200x630 OG card (ink 464x244 instead of 300x371). Same trap: mu/mv are HALF extents, ms/w is the full width — an early pass overshot to 600x531px and bled off the canvas
+  - Tolerance bands must be measured before being asserted: the first-pass bands (ink 0.8-5%, container coverage 70-85%) were simply wrong; real values are ink ≈10.3% and coverage ≈94.0% (the r=0.268 rounded-square theoretical max is 98.5%). Recompute the theory (W path length 1.391 x stroke 0.076 ≈ 10.6%) before "fixing" the generator
+
+[Project Knowledge Summary]
+- Date: 2026-12-08
+- Context: Discovered by Agent while running icon generation and verification through background terminals
+- Category: Environment Configuration
+- Instructions:
+  - The background-terminal shell is sh/dash, NOT bash: `${PIPESTATUS[0]}` fails with `sh: 1: Bad substitution` (exit 2), and there is no `time` builtin. Capture status with `cmd > /tmp/x.log 2>&1; echo EXIT=$?` and time with `$(( ( $(date +%s%N) - S ) / 1000000 ))` (S captured beforehand)
+  - The sandbox reports a memory balloon (`free` can show 7965MB total but only ~176MB available), so background terminals running Node must self-limit via memory_percent
