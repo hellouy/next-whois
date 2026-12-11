@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { humanizeLookupError } from "./error-messages";
+import { humanizeLookupError, isUnregisteredVerdict } from "./error-messages";
 
 describe("humanizeLookupError", () => {
   it("returns null for empty/unknown input", () => {
@@ -47,5 +47,36 @@ describe("humanizeLookupError", () => {
     expect(humanizeLookupError("host not found", true)).not.toContain("未被注册");
     expect(humanizeLookupError("BB 注册局查询失败: could not resolve host", true)).toContain("连接");
     expect(humanizeLookupError("BB 注册局查询失败: could not resolve host", true)).not.toContain("未被注册");
+  });
+});
+
+describe("isUnregisteredVerdict", () => {
+  it("recognizes every registry not-found phrasing the humanizer can show", () => {
+    expect(isUnregisteredVerdict("Domain not found")).toBe(true);
+    expect(isUnregisteredVerdict("Domain not found.")).toBe(true);
+    expect(isUnregisteredVerdict("Domain not found or not registered")).toBe(true);
+    expect(isUnregisteredVerdict("No match for domain")).toBe(true);
+    expect(isUnregisteredVerdict("No Object Found")).toBe(true);
+    expect(isUnregisteredVerdict("No entries found")).toBe(true);
+    expect(isUnregisteredVerdict("No data found")).toBe(true);
+    expect(isUnregisteredVerdict("not registered")).toBe(true);
+  });
+
+  it("is NOT a verdict for technical failures even when they mention not-found", () => {
+    // Precedence: connection/timeout/rate-limit buckets win over not-found.
+    expect(isUnregisteredVerdict("host not found")).toBe(false);
+    expect(isUnregisteredVerdict("getaddrinfo ENOTFOUND whois.example")).toBe(false);
+    expect(isUnregisteredVerdict("NXDOMAIN from whois server")).toBe(false);
+    expect(isUnregisteredVerdict("could not resolve host")).toBe(false);
+    expect(isUnregisteredVerdict("WHOIS query timed out after 8000ms")).toBe(false);
+    expect(isUnregisteredVerdict("too many requests (429)")).toBe(false);
+    expect(isUnregisteredVerdict("Empty WHOIS response")).toBe(false);
+    expect(isUnregisteredVerdict("Registry reported unregistered but DNS confirms the name is registered")).toBe(false);
+  });
+
+  it("handles non-string input", () => {
+    expect(isUnregisteredVerdict(undefined)).toBe(false);
+    expect(isUnregisteredVerdict(null)).toBe(false);
+    expect(isUnregisteredVerdict(42)).toBe(false);
   });
 });
