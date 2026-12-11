@@ -9,7 +9,7 @@
  * patterns run first.
  */
 
-const HUMANIZED: { re: RegExp; zh: string; en: string }[] = [
+const HUMANIZED: { re: RegExp; zh: string; en: string; verdict?: "unregistered" }[] = [
   {
     re: /rate.?limit|too many requests|too many queries|\b429\b|please slow down|temporarily rate-limited/i,
     zh: "注册局服务器临时限流，请稍等片刻再试。",
@@ -59,6 +59,7 @@ const HUMANIZED: { re: RegExp; zh: string; en: string }[] = [
     re: /not found|no match|not registered|no data found|no entries found|no object found/i,
     zh: "该域名未被注册，可以立即注册。",
     en: "This domain is not registered — it is available to register.",
+    verdict: "unregistered",
   },
 ];
 
@@ -79,4 +80,26 @@ export function humanizeLookupError(
     if (m.re.test(error)) return isZh ? m.zh : m.en;
   }
   return null;
+}
+
+/**
+ * True when the lookup error is a DEFINITIVE "the name is unregistered"
+ * verdict — the same call humanizeLookupError uses for the user-facing text.
+ *
+ * Presenting a verdict this way lets the page render the clean "available"
+ * card instead of a red LOOKUP FAILED card whose own sub-message says
+ * "该域名未被注册" (a contradiction).
+ *
+ * Precedence mirrors humanizeLookupError: the FIRST matching bucket wins, so
+ * an error whose bucket is a timeout, a rate limit or a connection failure
+ * ("host not found", "nxdomain", "enotfound") is NOT a verdict even when it
+ * contains the word "not found".
+ */
+export function isUnregisteredVerdict(error: unknown): boolean {
+  if (typeof error !== "string") return false;
+  for (const m of HUMANIZED) {
+    if (!m.re.test(error)) continue;
+    return m.verdict === "unregistered";
+  }
+  return false;
 }

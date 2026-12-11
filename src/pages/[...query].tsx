@@ -73,6 +73,7 @@ import { WhoisAnalyzeResult, WhoisResult, initialWhoisAnalyzeResult } from "@/li
 import { getCnReservedSldInfo } from "@/lib/whois/cn-reserved-sld";
 import { lookupWhoisWithCache } from "@/lib/whois/lookup";
 import { humanizeLookupError } from "@/lib/whois/error-messages";
+import { isDefinitiveNoServer, isRegistryNotFound } from "@/lib/whois/lookup-verdict";
 import { getSetting as getSettingServer } from "@/lib/server/site-settings-server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
@@ -1246,8 +1247,15 @@ export default function LookupPage({
             // failures on TLDs that DO have a public service (e.g. c.xyz behind
             // a network blip) get a retry-oriented message instead — the old
             // catch-all wrongly told users the registry provides no WHOIS.
-            const definitiveNoServer = typeof error === "string" &&
-              /no whois\/rdap server available|not available for this tld|not supported|no rdap server/i.test(error);
+             const definitiveNoServer = isDefinitiveNoServer(error);
+             // A registry that AUTHORITATIVELY answered "not found" is equally
+             // conclusive evidence the name is unregistered (e.g. .bb / .tt /
+             // .ph reply "Domain not found or not registered" for a free name).
+             // lookupWhoisWithCache already cross-checked DNS for that verdict —
+             // a DNS-registered contradiction comes back with a different error —
+             // so it must render the clean "available" card, NOT the red
+             // LOOKUP FAILED card carrying a contradictory "未注册" sub-message.
+             const definitiveNotFound = isRegistryNotFound(queryType, error);
             return (
             <motion.div
               key={target}
@@ -1366,7 +1374,10 @@ export default function LookupPage({
                       </Link>
                     </div>
                   </>
-                ) : definitiveNoServer && dnsProbe?.registrationStatus === "unregistered" ? (
+                ) : (definitiveNoServer && dnsProbe?.registrationStatus === "unregistered") ||
+                    (definitiveNotFound &&
+                      (dnsProbe?.registrationStatus === "unregistered" ||
+                        dnsProbe?.registrationStatus === "unknown")) ? (
                   // Only a TLD with no public registry at all can rely on DNS
                   // NXDOMAIN as a verdict: with no registry to consult, the DNS
                   // answer is the only evidence. When a registry EXISTS but the
@@ -1374,7 +1385,10 @@ export default function LookupPage({
                   // answer is background noise, not evidence — presenting it as
                   // "available" would let users buy a domain we never checked.
                   // Those queries fall through to LOOKUP FAILED so the retry
-                  // affordance stays visible.
+                  // affordance stays visible. The second branch renders the
+                  // same card when the registry ITSELF answered "not found" —
+                  // a definitive verdict, so the LOOKUP FAILED card would
+                  // contradict its own "未注册" sub-message.
                   <AvailableDomainCard
                     domain={target}
                     locale={locale}
